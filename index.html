@@ -538,5 +538,146 @@ addEventListener("drop", e => {
   obs.observe($("#chat"), { childList: true });
 })();
 </script>
+
+<script>
+/* ===== 端末間同期（GitHubの非公開リポジトリを保管庫にする） =====
+   設定でGitHubトークンを入れると、プリントを非公開リポジトリ printai-data に
+   保存し、他の端末でも同じトークンを入れれば同期できる。 */
+(() => {
+  const $ = s => document.querySelector(s);
+  const gh = {
+    get token(){ return localStorage.getItem("printai_gh_token") || ""; },
+    set token(v){ localStorage.setItem("printai_gh_token", v); },
+    get repo(){ return localStorage.getItem("printai_gh_repo") || "Apple197641/printai-data"; },
+    set repo(v){ localStorage.setItem("printai_gh_repo", v || "Apple197641/printai-data"); }
+  };
+
+  /* 設定ダイアログに同期欄を追加 */
+  const dlg = $("#settings");
+  const note = dlg.querySelector(".note");
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `
+    <label>GitHubトークン（端末間同期用・任意）</label>
+    <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
+    <label>同期リポジトリ（所有者/名前）</label>
+    <input id="ghRepo" type="text" placeholder="Apple197641/printai-data">
+    <p class="note">トークンは GitHub → Settings → Developer settings → Fine-grained tokens で、
+    リポジトリ printai-data だけに Contents の読み書き権限を付けて作ってください。
+    トークンはこの端末内にだけ保存されます。プリントは非公開リポジトリに保存されるので、他の人には見えません。</p>`;
+  dlg.insertBefore(wrap, note);
+  const origOpen = window.openSettings;
+  if (typeof origOpen === "function"){
+    window.openSettings = function(){
+      origOpen();
+      $("#ghToken").value = gh.token;
+      $("#ghRepo").value = gh.repo;
+    };
+  }
+  $("#settingsBtn").onclick = () => window.openSettings();
+  $("#settingsSave").addEventListener("click", () => {
+    gh.token = $("#ghToken").value.trim();
+    gh.repo = $("#ghRepo").value.trim();
+  });
+
+  async function api(path, options){
+    const res = await fetch("https://api.github.com" + path, {
+      ...options,
+      headers: {
+        "Authorization": "Bearer " + gh.token,
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "application/json",
+        ...(options && options.headers)
+      }
+    });
+    if (res.status === 404) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || ("GitHub API HTTP " + res.status));
+    return data;
+  }
+
+  async function ensureRepo(){
+    const [owner, name] = gh.repo.split("/");
+    const existing = await api(`/repos/${owner}/${name}`);
+    if (existing) return;
+    await api("/user/repos", { method: "POST", body: JSON.stringify({
+      name, private: true,
+      description: "printai のプリント保管庫（端末間同期用・非公開）"
+    })});
+  }
+
+  const b64encode = str => btoa(unescape(encodeURIComponent(str)));
+  const b64decode = str => decodeURIComponent(escape(atob(str.replace(/\n/g, ""))));
+
+  async function printToJSON(f){
+    const { blob, ...meta } = f;
+    return JSON.stringify({ ...meta, data: await blobToBase64(blob) });
+  }
+  function jsonToPrint(json){
+    const obj = JSON.parse(json);
+    const { data, ...meta } = obj;
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { ...meta, blob: new Blob([bytes], { type: meta.type }) };
+  }
+
+  async function uploadPrint(f){
+    const path = `/repos/${gh.repo}/contents/prints/${encodeURIComponent(f.id)}.json`;
+    const existing = await api(path);
+    await api(path, { method: "PUT", body: JSON.stringify({
+      message: "printai sync: " + f.name,
+      content: b64encode(await printToJSON(f)),
+      ...(existing ? { sha: existing.sha } : {})
+    })});
+  }
+
+  async function syncAll(manual){
+    if (!gh.token){
+      if (manual){ alert("先に設定でGitHubトークンを入力してください。"); openSettings(); }
+      return;
+    }
+    try {
+      await ensureRepo();
+      const remote = await api(`/repos/${gh.repo}/contents/prints`) || [];
+      const remoteIds = new Set(remote.filter(x => x.name.endsWith(".json")).map(x => x.name.replace(/\.json$/, "")));
+      let downloaded = 0, uploaded = 0;
+      // リモートにあるけど手元にないものを取り込む
+      for (const item of remote){
+        if (!item.name.endsWith(".json")) continue;
+        const id = item.name.replace(/\.json$/, "");
+        if (files.some(f => f.id === id)) continue;
+        const fileData = await api(`/repos/${gh.repo}/contents/prints/${encodeURIComponent(item.name)}`);
+        if (!fileData) continue;
+        await idbPut(jsonToPrint(b64decode(fileData.content)));
+        downloaded++;
+      }
+      // 手元にあるけどリモートにないものを送る
+      for (const f of files){
+        if (remoteIds.has(f.id)) continue;
+        await uploadPrint(f);
+        uploaded++;
+      }
+      await loadFiles();
+      if (manual || downloaded || uploaded)
+        alert(`同期しました（取り込み ${downloaded}件 / 送信 ${uploaded}件）。`);
+    } catch (e){
+      if (manual) alert("同期エラー: " + e.message + "\nトークンの権限とリポジトリ名を確認してください。");
+    }
+  }
+  window.printaiSync = syncAll;
+
+  /* ☰メニューに同期ボタンを追加 */
+  const nav = $("#drawerNav");
+  if (nav){
+    const b = document.createElement("button");
+    b.textContent = "☁️  他の端末と同期";
+    b.onclick = () => { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("show"); syncAll(true); };
+    nav.insertBefore(b, nav.children[2] || null);
+  }
+
+  /* 起動時に自動で取り込む */
+  setTimeout(() => syncAll(false), 800);
+})();
+</script>
 </body>
 </html>
