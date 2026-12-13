@@ -53,15 +53,44 @@
     #library.open{transform:none}
     .msg{max-width:92%}
   }
+
+  /* ===== 機能パック ===== */
+  #hamburger{font-size:18px;line-height:1;padding:7px 11px}
+  #drawer{position:fixed;inset:0 auto 0 0;width:280px;max-width:85vw;background:var(--card);z-index:60;transform:translateX(-105%);transition:transform .25s;box-shadow:2px 0 20px rgba(0,0,0,.18);display:flex;flex-direction:column}
+  #drawer.open{transform:none}
+  #drawer .dhead{padding:16px;border-bottom:1px solid var(--border);font-weight:700}
+  #drawer .dhead small{display:block;color:var(--sub);font-weight:normal;font-size:11px;margin-top:3px}
+  #drawer nav{padding:8px;overflow-y:auto;flex:1}
+  #drawer nav button{display:flex;width:100%;text-align:left;border:none;background:none;padding:11px 10px;font-size:14px;border-radius:9px;align-items:center;gap:10px;color:var(--ink)}
+  #drawer nav button:hover{background:rgba(127,127,127,.12)}
+  #drawer .dfoot{padding:12px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--sub);line-height:1.7}
+  #scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:55;display:none}
+  #scrim.show{display:block}
+  body.dark{--bg:#14161a;--card:#1e2126;--ink:#e8eaed;--sub:#9aa0a6;--border:#33373f;--ai:#232a3d}
+  body.dark .file,body.dark .msg.sys,body.dark .present .file{background:#23262c}
+  body.dark input,body.dark textarea,body.dark select{background:#23262c;color:var(--ink)}
+  #chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 14px 4px}
+  .chip{font-size:12px;border-radius:999px;padding:6px 11px}
+  .msg .tools{display:flex;gap:6px;margin-top:7px}
+  .msg .tools button{font-size:11px;padding:3px 8px;background:rgba(255,255,255,.65);color:#333}
+  body.dark .msg .tools button{background:rgba(255,255,255,.14);color:var(--ink)}
 </style>
 </head>
 <body>
 <header>
+  <button id="hamburger" title="メニュー">☰</button>
   <button id="libBtn">📁 ファイル</button>
   <h1>printai<small>プリント案内人 — アップロードしたプリントに基づいて答えます</small></h1>
   <button id="uploadBtn" class="primary">＋ プリント追加</button>
   <button id="settingsBtn">⚙️ 設定</button>
 </header>
+<div id="scrim"></div>
+<aside id="drawer">
+  <div class="dhead">☰ メニュー<small id="drawerSub">printai - プリント案内人</small></div>
+  <nav id="drawerNav"></nav>
+  <div class="dfoot" id="drawerFoot"></div>
+</aside>
+
 <main>
   <aside id="library">
     <div class="head">
@@ -72,6 +101,7 @@
   </aside>
   <section id="chatWrap">
     <div id="chat"></div>
+    <div id="chips"></div>
     <div id="composer">
       <textarea id="input" rows="1" placeholder="質問を入力（例：数学のプリントの2番を説明して／理科のプリント見せて）"></textarea>
       <button id="sendBtn" class="primary">送信</button>
@@ -388,6 +418,124 @@ addEventListener("drop", e => {
   await loadFiles();
   addMsg("ai", "こんにちは、プリント案内人です。\nプリント（PDF・写真）を追加して質問してください。「数学のプリント見せて」のように尋ねられたら、ファイルも提示します。");
   if (!settings.key) addMsg("sys", "最初に右上の「⚙️ 設定」から、Google AI Studioで作ったGemini APIキーを入力してください。");
+})();
+</script>
+
+<script>
+/* ===== 機能パック（ハンバーガーメニュー・ダークモード・音声・便利機能） ===== */
+(() => {
+  const $ = s => document.querySelector(s);
+  const drawer = $("#drawer"), scrim = $("#scrim");
+  const openDrawer = () => { drawer.classList.add("open"); scrim.classList.add("show"); refreshFoot(); };
+  const closeDrawer = () => { drawer.classList.remove("open"); scrim.classList.remove("show"); };
+  $("#hamburger").onclick = openDrawer;
+  scrim.onclick = closeDrawer;
+
+  // ダークモード
+  const applyDark = on => { document.body.classList.toggle("dark", on); localStorage.setItem("printai_dark", on ? "1" : "0"); };
+  applyDark(localStorage.getItem("printai_dark") === "1" ||
+    (localStorage.getItem("printai_dark") === null && matchMedia("(prefers-color-scheme: dark)").matches));
+
+  function download(name, text, type){
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type || "text/plain;charset=utf-8" }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function refreshFoot(){
+    const total = files.reduce((a, f) => a + f.size, 0);
+    $("#drawerFoot").textContent =
+      `プリント ${files.length}件 ・ 合計 ${fmtSize(total)}\nモデル: ${settings.model}\nAPIキー: ${settings.key ? "設定済み" : "未設定"}`;
+    $("#drawerFoot").style.whiteSpace = "pre-wrap";
+  }
+
+  const items = [
+    ["📁", "ファイル一覧", () => { closeDrawer(); $("#library").classList.add("open"); }],
+    ["＋", "プリント追加", () => { closeDrawer(); $("#fileInput").click(); }],
+    ["🌙", "ダークモード切替", () => applyDark(!document.body.classList.contains("dark"))],
+    ["🎤", "音声で質問", () => { closeDrawer(); voiceInput(); }],
+    ["💡", "質問の例を出す", () => { closeDrawer(); showChips(true); }],
+    ["🧹", "チャットを消す", () => { closeDrawer(); if (confirm("チャット履歴を消しますか？（プリントは消えません）")){ $("#chat").innerHTML = ""; history.length = 0; } }],
+    ["📋", "プリント目録を書き出す", () => {
+      closeDrawer();
+      const md = "# プリント目録\n\n" + files.map(f =>
+        `- ${f.name}（${fmtSize(f.size)}・${new Date(f.addedAt).toLocaleDateString("ja-JP")}）`).join("\n");
+      download("printai-catalog.md", md, "text/markdown;charset=utf-8");
+    }],
+    ["💬", "チャットを書き出す", () => {
+      closeDrawer();
+      const text = [...document.querySelectorAll("#chat .msg")].map(m => m.textContent).join("\n\n---\n\n");
+      download("printai-chat.txt", text);
+    }],
+    ["⚙️", "設定（APIキー・モデル）", () => { closeDrawer(); openSettings(); }],
+    ["❓", "使い方", () => { closeDrawer(); addMsg("ai",
+      "使い方:\n1. 「＋ プリント追加」でPDFや写真を追加\n2. 質問するとプリントに基づいて答えます\n3. 「〇〇のプリント見せて」でファイルを提示します\n4. 左上の☰メニューからダークモードや音声入力も使えます"); }],
+  ];
+  const nav = $("#drawerNav");
+  for (const [icon, label, fn] of items){
+    const b = document.createElement("button");
+    b.textContent = icon + "  " + label;
+    b.onclick = fn;
+    nav.append(b);
+  }
+
+  // 質問例チップ
+  const EXAMPLES = ["プリントの一覧を見せて", "数学のプリント見せて", "このプリントの要点を教えて",
+    "テストに出そうなところは？", "分かりやすく説明して", "練習問題を作って"];
+  function showChips(force){
+    const box = $("#chips");
+    if (box.children.length && !force) return;
+    box.innerHTML = "";
+    for (const ex of EXAMPLES){
+      const c = document.createElement("button");
+      c.className = "chip"; c.textContent = ex;
+      c.onclick = () => { $("#input").value = ex; $("#input").focus(); };
+      box.append(c);
+    }
+  }
+  showChips(false);
+
+  // 音声入力
+  function voiceInput(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR){ alert("このブラウザは音声入力に対応していません。"); return; }
+    const rec = new SR();
+    rec.lang = "ja-JP";
+    rec.onresult = e => { $("#input").value = e.results[0][0].transcript; $("#input").focus(); };
+    rec.onerror = () => alert("音声を聞き取れませんでした。");
+    rec.start();
+    addMsg("sys", "🎤 聞いています…話してください。");
+  }
+  const mic = document.createElement("button");
+  mic.textContent = "🎤"; mic.title = "音声入力";
+  mic.style.alignSelf = "flex-end"; mic.style.padding = "10px 12px"; mic.style.borderRadius = "12px";
+  mic.onclick = voiceInput;
+  $("#composer").insertBefore(mic, $("#sendBtn"));
+
+  // AI回答に「コピー」「読み上げ」ボタンを付ける
+  const obs = new MutationObserver(muts => {
+    for (const m of muts) for (const node of m.addedNodes){
+      if (node.nodeType === 1 && node.classList.contains("msg") && node.classList.contains("ai")
+          && node.textContent !== "考え中…" && !node.querySelector(".tools")){
+        const tools = document.createElement("div");
+        tools.className = "tools";
+        const copy = document.createElement("button");
+        copy.textContent = "コピー";
+        copy.onclick = () => navigator.clipboard.writeText(node.childNodes[0].textContent);
+        const speak = document.createElement("button");
+        speak.textContent = "🔊 読み上げ";
+        speak.onclick = () => {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(node.childNodes[0].textContent);
+          u.lang = "ja-JP";
+          speechSynthesis.speak(u);
+        };
+        tools.append(copy, speak);
+        node.append(tools);
+      }
+    }
+  });
+  obs.observe($("#chat"), { childList: true });
 })();
 </script>
 </body>
