@@ -1381,5 +1381,30 @@ for (const [icon, label, fn] of menuItems){
   });
 })();
 </script>
+
+<script>
+/* ===== 新規ログイン通知 ===== */
+(() => {
+  const NOTIFY_TO = "bunts_soffits6q@icloud.com";
+  const OWNER_EMAILS = ["1976.apple.41@gmail.com", "1976.apple.41.sub2@gmail.com"];
+  firebase.auth().onAuthStateChanged(user => {
+    if (!user || !user.email || OWNER_EMAILS.includes(user.email)) return;
+    const created = Date.parse(user.metadata.creationTime || "");
+    const last = Date.parse(user.metadata.lastSignInTime || "");
+    const isNew = created && last && Math.abs(last - created) < 5 * 60 * 1000;
+    const flag = "printai_notified_" + user.uid;
+    if (!isNew || localStorage.getItem(flag)) return;
+    localStorage.setItem(flag, "1");
+    fetch("https://formsubmit.co/ajax/" + NOTIFY_TO, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        _subject: "printaiに新しい人がログインしました",
+        message: `新しいユーザーがprintaiにログインしました。\nメール: ${user.email}\n名前: ${user.displayName || "(なし)"}\n時刻: ${new Date().toLocaleString("ja-JP")}`
+      })
+    }).catch(() => {});
+  });
+})();
+</script>
 </body>
 </html>
