@@ -1422,6 +1422,7 @@ for (const [icon, label, fn] of menuItems){
     b.onclick = () => {
       document.querySelector("#drawer").classList.remove("open");
       document.querySelector("#scrim").classList.remove("show");
+      addMsg("sys", "通知テストを送信しました。結果を待っています…");
       window.printaiNotifyTest();
     };
     nav.append(b);
