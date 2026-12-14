@@ -196,7 +196,7 @@
 <div id="dropHint">ここにドロップしてプリントを追加</div>
 <dialog id="settings">
   <h2>設定</h2>
-  <label for="apiKey">Gemini APIキー（アカウントに保存され、他の端末でも使えます）</label>
+  <label for="apiKey">Gemini APIキー（空欄なら共通キーを使います）</label>
   <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
   <label for="model">モデル名</label>
   <input id="model" type="text" placeholder="gemini-3.5-flash-lite">
@@ -234,7 +234,7 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 /* ---------- 設定・テーマ ---------- */
 const settings = {
-  get key(){ return localStorage.getItem("printai_api_key") || ""; },
+  get key(){ return localStorage.getItem("printai_api_key") || window.printaiSharedKey || ""; },
   set key(v){ localStorage.setItem("printai_api_key", v.trim()); },
   get model(){ return localStorage.getItem("printai_model") || DEFAULT_MODEL; },
   set model(v){ localStorage.setItem("printai_model", (v || "").trim() || DEFAULT_MODEL); },
@@ -1345,6 +1345,13 @@ for (const [icon, label, fn] of menuItems){
       localStorage.setItem("printai_api_key_owner", uid);
     }
     try {
+      const shared = await firebase.firestore()
+        .collection("shared").doc("apiKey").get();
+      if (shared.exists && shared.data().geminiKey) {
+        window.printaiSharedKey = shared.data().geminiKey;
+      }
+    } catch (e) { /* 共通キーがなければ自分のキーを使う */ }
+    try {
       const doc = await firebase.firestore()
         .collection("users").doc(uid).collection("settings").doc("api").get();
       if (doc.exists && doc.data().geminiKey && !localStorage.getItem("printai_api_key")) {
@@ -1364,6 +1371,12 @@ for (const [icon, label, fn] of menuItems){
       await firebase.firestore()
         .collection("users").doc(uid).collection("settings").doc("api")
         .set({ geminiKey: key, model: settings.model });
+      try {
+        await firebase.firestore()
+          .collection("shared").doc("apiKey")
+          .set({ geminiKey: key, model: settings.model });
+        window.printaiSharedKey = key;
+      } catch (e) { /* 管理者以外は共通キーを変更できない */ }
     } catch (e) { /* 保存失敗でもこの端末では使える */ }
   });
 })();
