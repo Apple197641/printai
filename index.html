@@ -286,7 +286,9 @@ function idbDel(id){
 }
 let files = [];
 async function loadFiles(){
-  files = (await idbAll()).sort((a, b) => b.addedAt - a.addedAt);
+  const uid = window.printaiUid || null;
+  files = (await idbAll()).filter(f => uid && f.owner === uid)
+    .sort((a, b) => b.addedAt - a.addedAt);
   renderFiles();
   refreshDrawerFoot();
 }
@@ -307,7 +309,7 @@ async function addFiles(fileObjs){
     await idbPut({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: f.name, type: f.type || "text/plain", size: f.size,
-      addedAt: Date.now(), blob: f
+      addedAt: Date.now(), blob: f, owner: window.printaiUid || null
     });
     added++;
   }
@@ -752,7 +754,9 @@ async function syncAll(manual = false){
       if (files.some(f => f.id === id)) continue;
       const fileData = await ghApi(`/repos/${settings.ghRepo}/contents/prints/${encodeURIComponent(item.name)}`);
       if (!fileData || !fileData.content) continue;
-      await idbPut(jsonToPrint(base64ToUtf8(fileData.content)));
+      const gp = jsonToPrint(base64ToUtf8(fileData.content));
+      gp.owner = window.printaiUid || null;
+      await idbPut(gp);
       downloaded++;
     }
     for (const f of files){
@@ -1018,12 +1022,23 @@ for (const [icon, label, fn] of menuItems){
       const remoteIds = new Set(snap.docs.map(d => d.id));
       const known = getKnown();
       let down = 0, up = 0, del = 0;
+      const allLocal = await idbAll();
       for (const doc of snap.docs) {
-        if (files.some(f => f.id === doc.id)) continue;
+        const local = allLocal.find(f => f.id === doc.id);
+        if (local) {
+          if (local.owner !== currentUser.uid) {
+            local.owner = currentUser.uid;
+            await idbPut(local);
+          }
+          continue;
+        }
         if (known.has(doc.id)) { await deleteRemote(doc.id); del++; continue; }
-        await idbPut(await downloadPrint(doc));
+        const p = await downloadPrint(doc);
+        p.owner = currentUser.uid;
+        await idbPut(p);
         down++;
       }
+      await loadFiles();
       for (const f of files) {
         if (remoteIds.has(f.id)) continue;
         await uploadPrint(f);
@@ -1049,8 +1064,10 @@ for (const [icon, label, fn] of menuItems){
   }
   setInterval(() => syncFirestore(false), 60000);
 
-  auth.onAuthStateChanged(user => {
+  auth.onAuthStateChanged(async user => {
     currentUser = user;
+    window.printaiUid = user ? user.uid : null;
+    await loadFiles();
     if (user) {
       gate.style.display = "none";
       userBox.innerHTML = "";
@@ -1070,6 +1087,9 @@ for (const [icon, label, fn] of menuItems){
     } else {
       gate.style.display = "flex";
       userBox.innerHTML = "";
+      const msgs = document.querySelector("#messages");
+      if (msgs) msgs.innerHTML = "";
+      if (typeof history !== "undefined") history.length = 0;
     }
   });
 })();
@@ -1320,11 +1340,16 @@ for (const [icon, label, fn] of menuItems){
   firebase.auth().onAuthStateChanged(async user => {
     uid = user ? user.uid : null;
     if (!user) return;
+    if (localStorage.getItem("printai_api_key_owner") !== uid) {
+      localStorage.removeItem("printai_api_key");
+      localStorage.setItem("printai_api_key_owner", uid);
+    }
     try {
       const doc = await firebase.firestore()
         .collection("users").doc(uid).collection("settings").doc("api").get();
       if (doc.exists && doc.data().geminiKey && !localStorage.getItem("printai_api_key")) {
         localStorage.setItem("printai_api_key", doc.data().geminiKey);
+        localStorage.setItem("printai_api_key_owner", uid);
         if (doc.data().model) localStorage.setItem("printai_model", doc.data().model);
         addMsg("sys", "アカウントに保存されたAPIキーを読み込みました。");
       }
@@ -1334,6 +1359,7 @@ for (const [icon, label, fn] of menuItems){
     if (!uid) return;
     const key = localStorage.getItem("printai_api_key") || "";
     if (!key) return;
+    localStorage.setItem("printai_api_key_owner", uid);
     try {
       await firebase.firestore()
         .collection("users").doc(uid).collection("settings").doc("api")
