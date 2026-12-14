@@ -848,5 +848,184 @@ for (const [icon, label, fn] of menuItems){
   if (settings.ghToken) syncAll(false);
 })();
 </script>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+<style>
+  #loginGate{
+    position:fixed;inset:0;z-index:100;background:var(--bg);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  #loginGate .box{max-width:360px;width:100%;text-align:center}
+  #loginGate h2{
+    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
+    font-size:26px;letter-spacing:.06em;margin-bottom:6px;
+  }
+  #loginGate p{color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:22px}
+  #loginBtn{
+    width:100%;padding:13px;font-size:15px;border-radius:8px;
+    background:var(--card);border:1px solid var(--border);color:var(--ink);cursor:pointer;
+  }
+  #loginBtn:hover{border-color:var(--sub)}
+  #loginErr{color:var(--shu);font-size:12.5px;margin-top:14px;line-height:1.7;min-height:1em}
+  #userBox{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sub)}
+  #userBox img{width:24px;height:24px;border-radius:50%}
+</style>
+<script>
+/* ===== Firebase ログイン＋アカウントごとのプリント保存 ===== */
+(() => {
+  const firebaseConfig = {
+    apiKey: "AIzaSyBPEl3KL8SVvcUWy6gReyHdNlEtb9HCaf0",
+    authDomain: "printai-6a7f9.firebaseapp.com",
+    projectId: "printai-6a7f9",
+    storageBucket: "printai-6a7f9.firebasestorage.app",
+    messagingSenderId: "673578518867",
+    appId: "1:673578518867:web:da318f457e6244bb12f9a6"
+  };
+  firebase.initializeApp(firebaseConfig);
+  /* reCAPTCHA Enterprise による本人確認（App Check） */
+  try {
+    firebase.appCheck().activate(
+      new firebase.appCheck.ReCaptchaEnterpriseProvider("6LcH9EYuAAAAAIpfcsenL0RTVAyPuE7NiS0bbI2X"),
+      true
+    );
+  } catch (e) { /* App Checkが使えない環境でもアプリは動かす */ }
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  let currentUser = null;
+  let syncing = false;
+
+  /* ログイン画面 */
+  const gate = document.createElement("div");
+  gate.id = "loginGate";
+  gate.innerHTML = `
+    <div class="box">
+      <h2>printai</h2>
+      <p>プリント案内人<br>ログインすると、プリントがアカウントに保存され、<br>どの端末からでも見られます。</p>
+      <button id="loginBtn">Googleでログイン</button>
+      <div id="loginErr"></div>
+    </div>`;
+  document.body.append(gate);
+  gate.querySelector("#loginBtn").onclick = async () => {
+    const err = gate.querySelector("#loginErr");
+    err.textContent = "";
+    try {
+      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    } catch (e) {
+      if (e.code === "auth/popup-blocked" || e.code === "auth/cancelled-popup-request") {
+        try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); return; } catch (_) {}
+      }
+      err.textContent = "ログインできませんでした: " + e.message;
+    }
+  };
+
+  /* ヘッダーにユーザー表示 */
+  const userBox = document.createElement("span");
+  userBox.id = "userBox";
+  document.querySelector("header").append(userBox);
+
+  const CHUNK = 600000;
+  const knownKey = () => "printai_known_" + (currentUser ? currentUser.uid : "");
+  const getKnown = () => new Set(JSON.parse(localStorage.getItem(knownKey()) || "[]"));
+  const setKnown = set => localStorage.setItem(knownKey(), JSON.stringify([...set]));
+
+  async function uploadPrint(f) {
+    const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(f.id);
+    const data = await blobToBase64(f.blob);
+    const chunks = Math.ceil(data.length / CHUNK) || 1;
+    const { blob, ...meta } = f;
+    await ref.set({ ...meta, chunks });
+    for (let i = 0; i < chunks; i++) {
+      await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
+    }
+  }
+  async function downloadPrint(doc) {
+    const meta = doc.data();
+    let data = "";
+    for (let i = 0; i < (meta.chunks || 1); i++) {
+      const c = await doc.ref.collection("chunks").doc(String(i)).get();
+      data += c.exists ? c.data().data : "";
+    }
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const { chunks, ...rest } = meta;
+    return { ...rest, blob: new Blob([bytes], { type: meta.type || "application/octet-stream" }) };
+  }
+  async function deleteRemote(id) {
+    const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(id);
+    const chunks = await ref.collection("chunks").get();
+    const batch = db.batch();
+    chunks.forEach(c => batch.delete(c.ref));
+    batch.delete(ref);
+    await batch.commit();
+  }
+
+  async function syncFirestore(manual) {
+    if (!currentUser || syncing) return;
+    syncing = true;
+    try {
+      const snap = await db.collection("users").doc(currentUser.uid).collection("prints").get();
+      const remoteIds = new Set(snap.docs.map(d => d.id));
+      const known = getKnown();
+      let down = 0, up = 0, del = 0;
+      for (const doc of snap.docs) {
+        if (files.some(f => f.id === doc.id)) continue;
+        if (known.has(doc.id)) { await deleteRemote(doc.id); del++; continue; }
+        await idbPut(await downloadPrint(doc));
+        down++;
+      }
+      for (const f of files) {
+        if (remoteIds.has(f.id)) continue;
+        await uploadPrint(f);
+        up++;
+      }
+      await loadFiles();
+      setKnown(new Set(files.map(f => f.id)));
+      if (manual || down || up) {
+        addMsg("sys", `アカウントと同期しました（取り込み ${down}件 / 保存 ${up}件${del ? ` / 削除反映 ${del}件` : ""}）。`);
+      }
+    } catch (e) {
+      if (manual) addMsg("sys", "同期エラー: " + e.message);
+    } finally {
+      syncing = false;
+    }
+  }
+  window.printaiCloudSync = syncFirestore;
+
+  /* 追加したらすぐ保存 */
+  const origAdd = window.addFiles;
+  if (typeof origAdd === "function") {
+    window.addFiles = async (...args) => { await origAdd(...args); syncFirestore(false); };
+  }
+  setInterval(() => syncFirestore(false), 60000);
+
+  auth.onAuthStateChanged(user => {
+    currentUser = user;
+    if (user) {
+      gate.style.display = "none";
+      userBox.innerHTML = "";
+      if (user.photoURL) {
+        const img = document.createElement("img");
+        img.src = user.photoURL;
+        img.alt = "";
+        userBox.append(img);
+      }
+      const name = document.createElement("span");
+      name.textContent = user.displayName || user.email || "";
+      const out = document.createElement("button");
+      out.textContent = "ログアウト";
+      out.onclick = () => auth.signOut();
+      userBox.append(name, out);
+      syncFirestore(false);
+    } else {
+      gate.style.display = "flex";
+      userBox.innerHTML = "";
+    }
+  });
+})();
+</script>
 </body>
 </html>
