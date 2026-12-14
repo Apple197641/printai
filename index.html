@@ -1391,7 +1391,7 @@ for (const [icon, label, fn] of menuItems){
     if (!user || !user.email || OWNER_EMAILS.includes(user.email)) return;
     const created = Date.parse(user.metadata.creationTime || "");
     const last = Date.parse(user.metadata.lastSignInTime || "");
-    const isNew = created && last && Math.abs(last - created) < 5 * 60 * 1000;
+    const isNew = created && (Date.now() - created) < 24 * 60 * 60 * 1000;
     const flag = "printai_notified_" + user.uid;
     if (!isNew || localStorage.getItem(flag)) return;
     localStorage.setItem(flag, "1");
