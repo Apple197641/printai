@@ -1,1433 +1,1811 @@
 <!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>printai - プリント案内人</title>
-<style>
-  :root{
-    --bg:#f7f5f0;--card:#fffdf8;--ink:#26241f;--sub:#8a8578;
-    --accent:#2e4a7a;--accent2:#22395f;--border:#e3ded2;--shu:#b3402a;
-    --user:#2e4a7a;--ai:transparent;--sys-bg:#f3ecdc;--sys-border:#ddd0ae;
-  }
-  body.dark{
-    --bg:#171713;--card:#1f1f1b;--ink:#e9e6dc;--sub:#98937f;
-    --border:#33322b;--accent:#8fb0dd;--accent2:#a8c2e6;--user:#33507e;
-    --sys-bg:#29241a;--sys-border:#4d422a;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{
-    font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
-    background:var(--bg);color:var(--ink);height:100dvh;display:flex;flex-direction:column;
-    -webkit-font-smoothing:antialiased;
-  }
-  header{
-    background:var(--card);border-bottom:1px solid var(--border);
-    padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-  }
-  header h1{
-    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
-    font-size:19px;font-weight:600;letter-spacing:.04em;flex:1;min-width:160px;
-  }
-  header h1 small{
-    display:block;font-family:-apple-system,"Hiragino Sans",sans-serif;
-    font-size:11px;color:var(--sub);font-weight:normal;letter-spacing:.08em;margin-top:2px;
-  }
-  button{
-    border:1px solid var(--border);background:transparent;color:var(--ink);
-    border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;
-    transition:background .15s,border-color .15s;font-family:inherit;
-  }
-  button:hover{background:rgba(120,110,80,.08)}
-  button:active{opacity:.75}
-  button:disabled{opacity:.4;cursor:not-allowed}
-  .primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-  body.dark .primary{color:#14161c}
-  .primary:hover{background:var(--accent2)}
-  main{flex:1;display:flex;min-height:0}
-  #library{
-    width:288px;background:var(--card);border-right:1px solid var(--border);
-    display:flex;flex-direction:column;
-  }
-  #library .head{padding:12px;border-bottom:1px solid var(--border);display:flex;gap:6px}
-  #search{
-    flex:1;border:none;border-bottom:1px solid var(--border);border-radius:0;
-    padding:7px 2px;font-size:13px;min-width:0;background:transparent;color:var(--ink);outline:none;
-  }
-  #search:focus{border-bottom-color:var(--accent)}
-  #fileList{flex:1;overflow-y:auto;padding:4px 12px}
-  .file{padding:12px 2px;border-bottom:1px solid var(--border)}
-  .present .file{border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--card)}
-  .file .name{font-size:13.5px;font-weight:600;word-break:break-all;line-height:1.5}
-  .file .meta{font-size:11px;color:var(--sub);margin:3px 0 8px;letter-spacing:.03em}
-  .file .row{display:flex;gap:6px;flex-wrap:wrap}
-  .file button{font-size:12px;padding:4px 9px;border-radius:999px}
-  .empty{color:var(--sub);font-size:13px;text-align:center;padding:36px 10px;line-height:1.9}
-  #chatWrap{flex:1;display:flex;flex-direction:column;min-width:0}
-  #chat{flex:1;overflow-y:auto;padding:22px 18px;max-width:820px;width:100%;margin:0 auto}
-  .msg{margin-bottom:18px;font-size:14.5px;line-height:1.8;word-break:break-word}
-  .msg .msg-text{white-space:pre-wrap}
-  .msg.user{
-    background:var(--user);color:#fff;margin-left:auto;max-width:78%;
-    padding:10px 14px;border-radius:14px 14px 4px 14px;width:fit-content;
-  }
-  .msg.ai{border-left:2px solid var(--shu);padding:2px 0 2px 14px;max-width:94%}
-  .msg.sys{
-    background:var(--sys-bg);border:1px solid var(--sys-border);border-radius:6px;
-    padding:10px 13px;font-size:13px;max-width:94%;
-  }
-  .present{margin-top:10px;display:flex;flex-direction:column;gap:8px}
-  .msg .tools{display:flex;gap:6px;margin-top:8px}
-  .msg .tools button{font-size:11px;padding:3px 9px;border-radius:999px;color:var(--sub)}
-  #chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 18px 8px;max-width:820px;width:100%;margin:0 auto}
-  .chip{font-size:12px;border-radius:999px;padding:6px 12px;color:var(--sub)}
-  .chip:hover{color:var(--ink);border-color:var(--sub)}
-  #composer{
-    display:flex;gap:8px;padding:12px 16px;background:var(--card);
-    border-top:1px solid var(--border);align-items:flex-end;
-  }
-  #composer>*{max-width:820px}
-  #input{
-    flex:1;border:1px solid var(--border);border-radius:10px;padding:11px 13px;
-    font-size:14.5px;resize:none;font-family:inherit;min-height:44px;max-height:140px;
-    background:var(--bg);color:var(--ink);line-height:1.5;outline:none;
-  }
-  #input:focus{border-color:var(--accent)}
-  #sendBtn{padding:11px 20px;border-radius:10px}
-  dialog{
-    border:1px solid var(--border);border-radius:10px;padding:22px;
-    width:min(92vw,440px);background:var(--card);color:var(--ink);margin:auto;
-    box-shadow:0 18px 50px rgba(30,25,10,.18);
-  }
-  dialog::backdrop{background:rgba(25,22,15,.45)}
-  dialog h2{
-    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
-    font-size:17px;margin-bottom:6px;letter-spacing:.04em;
-  }
-  dialog label{font-size:12px;color:var(--sub);display:block;margin:14px 0 4px;letter-spacing:.04em}
-  dialog input{
-    width:100%;border:1px solid var(--border);border-radius:6px;
-    padding:9px;font-size:14px;background:var(--bg);color:var(--ink);outline:none;
-  }
-  dialog input:focus{border-color:var(--accent)}
-  dialog .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:12px}
-  dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
-  #viewer{width:min(96vw,880px);height:88dvh;padding:14px}
-  #viewerBody{height:calc(100% - 46px);overflow:auto}
-  #viewerBody img{max-width:100%;border-radius:4px}
-  #viewerBody iframe{width:100%;height:100%;border:none}
-  #viewerBody pre{white-space:pre-wrap;font-size:13px;line-height:1.7}
-  #dropHint{
-    display:none;position:fixed;inset:0;background:rgba(46,74,122,.1);
-    border:2px dashed var(--accent);z-index:50;align-items:center;justify-content:center;
-    font-size:19px;font-weight:600;color:var(--accent);pointer-events:none;letter-spacing:.06em;
-  }
-  #hamburger{font-size:17px;line-height:1;padding:7px 10px;border:none}
-  #drawer{
-    position:fixed;inset:0 auto 0 0;width:280px;max-width:85vw;background:var(--card);
-    z-index:60;transform:translateX(-105%);transition:transform .28s cubic-bezier(.32,.72,.24,1);
-    box-shadow:2px 0 24px rgba(30,25,10,.16);display:flex;flex-direction:column;
-  }
-  #drawer.open{transform:none}
-  #drawer .dhead{
-    padding:18px 16px 14px;border-bottom:1px solid var(--border);
-    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:16px;letter-spacing:.05em;
-  }
-  #drawer .dhead small{
-    display:block;color:var(--sub);font-family:-apple-system,"Hiragino Sans",sans-serif;
-    font-size:11px;margin-top:3px;letter-spacing:.08em;
-  }
-  #drawer nav{padding:8px;overflow-y:auto;flex:1}
-  #drawer nav button{
-    display:flex;width:100%;text-align:left;border:none;background:none;
-    padding:11px 10px;font-size:14px;border-radius:6px;align-items:center;gap:10px;
-  }
-  #drawer nav button:hover{background:rgba(120,110,80,.08)}
-  #drawer .dfoot{
-    padding:12px 16px;border-top:1px solid var(--border);
-    font-size:12px;color:var(--sub);line-height:1.8;white-space:pre-wrap;
-  }
-  #scrim{position:fixed;inset:0;background:rgba(25,22,15,.4);z-index:55;display:none}
-  #scrim.show{display:block}
-  @media(max-width:760px){
-    #library{
-      position:fixed;inset:0 auto 0 0;z-index:40;
-      transform:translateX(-100%);transition:transform .28s cubic-bezier(.32,.72,.24,1);
-      box-shadow:2px 0 20px rgba(30,25,10,.18);
-    }
-    #library.open{transform:none}
-    .msg.user{max-width:88%}
-    #chat{padding:18px 14px}
-  }
-</style>
-</head>
-<body>
-<header>
-  <button id="hamburger" title="メニュー" aria-label="メニューを開く">☰</button>
-  <button id="libBtn">ファイル</button>
-  <h1>printai<small>プリント案内人 — アップロードしたプリントに基づいて答えます</small></h1>
-  <button id="uploadBtn" class="primary">＋ プリント追加</button>
-  <button id="settingsBtn">設定</button>
-</header>
-<div id="scrim"></div>
-<aside id="drawer" aria-label="メニュー">
-  <div class="dhead">printai<small>プリント案内人</small></div>
-  <nav id="drawerNav"></nav>
-  <div class="dfoot" id="drawerFoot"></div>
-</aside>
-<main>
-  <aside id="library" aria-label="保存済みプリント一覧">
-    <div class="head">
-      <input id="search" type="search" placeholder="名前・中身・タグで検索">
-      <button id="closeLib" aria-label="ファイル一覧を閉じる">✕</button>
-    </div>
-    <div id="fileList"></div>
-  </aside>
-  <section id="chatWrap">
-    <div id="chat" aria-live="polite"></div>
-    <div id="chips"></div>
-    <div id="composer">
-      <textarea id="input" rows="1" placeholder="質問を入力（例：数学のプリントの2番を説明して／理科のプリント見せて）"></textarea>
-      <button id="sendBtn" class="primary">送信</button>
-    </div>
-  </section>
-</main>
-<input type="file" id="fileInput" accept="application/pdf,image/*,.txt,.md" multiple hidden>
-<div id="dropHint">ここにドロップしてプリントを追加</div>
-<dialog id="settings">
-  <h2>設定</h2>
-  <label for="apiKey">Gemini APIキー（空欄なら共通キーを使います）</label>
-  <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
-  <label for="model">モデル名</label>
-  <input id="model" type="text" placeholder="gemini-3.5-flash-lite">
-  <label for="ghToken">GitHubトークン（端末間同期用・任意）</label>
-  <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
-  <label for="ghRepo">同期リポジトリ（所有者/名前）</label>
-  <input id="ghRepo" type="text" placeholder="Apple197641/printai-data">
-  <p class="note">
-    APIキーとGitHubトークンはこの端末のブラウザ内（localStorage）にだけ保存されます。<br>
-    GitHubトークンは Fine-grained tokens で対象リポジトリの Contents 読み書き権限のみを付与してください。
-  </p>
-  <div class="row">
-    <button id="settingsCancel">キャンセル</button>
-    <button id="settingsSave" class="primary">保存</button>
-  </div>
-</dialog>
-<dialog id="viewer">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-    <strong id="viewerName" style="flex:1;font-size:14px;word-break:break-all"></strong>
-    <button id="viewerDownload">ダウンロード</button>
-    <button id="viewerClose">✕ 閉じる</button>
-  </div>
-  <div id="viewerBody"></div>
-</dialog>
-<script>
-"use strict";
-const $ = s => document.querySelector(s);
-const chatEl = $("#chat");
-const fileListEl = $("#fileList");
-const inputEl = $("#input");
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
-const DEFAULT_REPO = "Apple197641/printai-data";
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
-
-/* ---------- 設定・テーマ ---------- */
-const settings = {
-  get key(){ return localStorage.getItem("printai_api_key") || window.printaiSharedKey || ""; },
-  set key(v){ localStorage.setItem("printai_api_key", v.trim()); },
-  get model(){ return localStorage.getItem("printai_model") || DEFAULT_MODEL; },
-  set model(v){ localStorage.setItem("printai_model", (v || "").trim() || DEFAULT_MODEL); },
-  get ghToken(){ return localStorage.getItem("printai_gh_token") || ""; },
-  set ghToken(v){ localStorage.setItem("printai_gh_token", v.trim()); },
-  get ghRepo(){ return localStorage.getItem("printai_gh_repo") || DEFAULT_REPO; },
-  set ghRepo(v){ localStorage.setItem("printai_gh_repo", (v || "").trim() || DEFAULT_REPO); }
-};
-function applyDark(on){
-  document.body.classList.toggle("dark", on);
-  localStorage.setItem("printai_dark", on ? "1" : "0");
-}
-
-/* ---------- IndexedDB ---------- */
-let db;
-function openDB(){
-  return new Promise((res, rej) => {
-    const req = indexedDB.open("printai", 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains("files")){
-        req.result.createObjectStore("files", { keyPath: "id" });
+    <html lang="ja">
+    <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>printai - プリント案内人</title>
+    <style>
+      :root{
+        --bg:#f4f0e6;
+        --paper:#fbf9f3;
+        --paper-ruled:rgba(125,112,86,.09);
+        --ink:#23201b;
+        --sub:#6e685c;
+        --rule:#d6cfc0;
+        --rule-strong:#9e9480;
+        --accent:#1f3a60;
+        --accent-ink:#fbf9f3;
+        --shu:#9e3522;
+        --user-bg:#ece7da;
+        --sys-bg:#f2ece0;
+        --sys-rule:#c7bc9f;
+        --serif:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
+        --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo","Noto Sans JP",sans-serif;
+        --mono:ui-monospace,"SFMono-Regular",Menlo,Monaco,Consolas,"Noto Sans JP",monospace;
       }
-    };
-    req.onsuccess = () => { db = req.result; res(); };
-    req.onerror = () => rej(req.error);
-  });
-}
-function store(mode){ return db.transaction("files", mode).objectStore("files"); }
-function idbAll(){
-  return new Promise((res, rej) => {
-    const q = store("readonly").getAll();
-    q.onsuccess = () => res(q.result || []);
-    q.onerror = () => rej(q.error);
-  });
-}
-function idbPut(item){
-  return new Promise((res, rej) => {
-    const q = store("readwrite").put(item);
-    q.onsuccess = () => res();
-    q.onerror = () => rej(q.error);
-  });
-}
-function idbDel(id){
-  return new Promise((res, rej) => {
-    const q = store("readwrite").delete(id);
-    q.onsuccess = () => res();
-    q.onerror = () => rej(q.error);
-  });
-}
-let files = [];
-async function loadFiles(){
-  const uid = window.printaiUid || null;
-  files = (await idbAll()).filter(f => uid && f.owner === uid)
-    .sort((a, b) => b.addedAt - a.addedAt);
-  renderFiles();
-  refreshDrawerFoot();
-}
-function isSupportedFile(f){
-  return /^(application\/pdf|image\/|text\/)/.test(f.type) || /\.(txt|md)$/i.test(f.name);
-}
-async function addFiles(fileObjs){
-  let added = 0;
-  for (const f of fileObjs){
-    if (!isSupportedFile(f)){
-      addMsg("sys", `「${f.name}」は対応していない形式です（PDF・画像・テキストのみ）。`);
-      continue;
-    }
-    if (f.size > MAX_FILE_BYTES){
-      addMsg("sys", `「${f.name}」は20MBを超えるため追加できません。`);
-      continue;
-    }
-    await idbPut({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: f.name, type: f.type || "text/plain", size: f.size,
-      addedAt: Date.now(), blob: f, owner: window.printaiUid || null
-    });
-    added++;
-  }
-  await loadFiles();
-  if (added) addMsg("sys", `${added}件のプリントを追加しました。質問してみてください。`);
-}
-
-/* ---------- ファイル一覧・プレビュー ---------- */
-function fmtSize(n){
-  if (n < 1024) return `${n}B`;
-  if (n < 1048576) return `${Math.round(n / 1024)}KB`;
-  return `${(n / 1048576).toFixed(1)}MB`;
-}
-function fileIcon(f){
-  if (f.type === "application/pdf") return "PDF";
-  if (f.type.startsWith("image/")) return "画像";
-  return "テキスト";
-}
-function downloadBlob(name, blob){
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-function viewFile(f){
-  $("#viewerName").textContent = f.name;
-  const body = $("#viewerBody");
-  body.innerHTML = "";
-  const url = URL.createObjectURL(f.blob);
-  if (f.type.startsWith("image/")){
-    const img = document.createElement("img");
-    img.src = url; img.alt = f.name; body.append(img);
-  } else if (f.type === "application/pdf"){
-    const iframe = document.createElement("iframe");
-    iframe.src = url; body.append(iframe);
-  } else {
-    f.blob.text().then(t => {
-      const pre = document.createElement("pre");
-      pre.textContent = t; body.append(pre);
-    });
-  }
-  $("#viewerDownload").onclick = () => downloadBlob(f.name, f.blob);
-  $("#viewer").showModal();
-  $("#viewer").addEventListener("close", () => URL.revokeObjectURL(url), { once: true });
-}
-function fileCard(f){
-  const div = document.createElement("div");
-  div.className = "file";
-  const nameEl = document.createElement("div");
-  nameEl.className = "name";
-  nameEl.textContent = f.name;
-  const metaEl = document.createElement("div");
-  metaEl.className = "meta";
-  metaEl.textContent = [fileIcon(f), f.subject, f.unit, f.deadline ? "期限 " + f.deadline : "", (f.tags || []).map(t => "#" + t).join(" "), fmtSize(f.size), new Date(f.addedAt).toLocaleDateString("ja-JP")].filter(Boolean).join(" ・ ");
-  const row = document.createElement("div");
-  row.className = "row";
-  const viewBtn = document.createElement("button");
-  viewBtn.textContent = "開く";
-  viewBtn.onclick = () => viewFile(f);
-  const dlBtn = document.createElement("button");
-  dlBtn.textContent = "ダウンロード";
-  dlBtn.onclick = () => downloadBlob(f.name, f.blob);
-  const askBtn = document.createElement("button");
-  askBtn.textContent = "このプリントについて質問";
-  askBtn.onclick = () => {
-    inputEl.value = `「${f.name}」について、`;
-    resizeInput(); inputEl.focus();
-    $("#library").classList.remove("open");
-  };
-  const delBtn = document.createElement("button");
-  delBtn.textContent = "削除";
-  delBtn.onclick = async () => {
-    if (confirm(`「${f.name}」を削除しますか？`)){
-      await idbDel(f.id);
-      await loadFiles();
-    }
-  };
-  const tagBtn = document.createElement("button");
-  tagBtn.textContent = "タグ";
-  tagBtn.onclick = async () => {
-    const cur = (f.tags || []).join(", ");
-    const v = prompt("タグをカンマ区切りで入力（例: テスト前, 数学）", cur);
-    if (v === null) return;
-    f.tags = v.split(",").map(t => t.trim()).filter(Boolean);
-    await idbPut(f);
-    await loadFiles();
-    if (window.printaiCloudSync) printaiCloudSync(false);
-  };
-  const shareBtn = document.createElement("button");
-  shareBtn.textContent = "共有";
-  shareBtn.onclick = () => window.printaiShare && printaiShare(f);
-  const printBtn = document.createElement("button");
-  printBtn.textContent = "印刷";
-  printBtn.onclick = () => {
-    const url = URL.createObjectURL(f.blob);
-    const w = open(url, "_blank");
-    if (w) w.addEventListener("load", () => setTimeout(() => w.print(), 600));
-  };
-  row.append(viewBtn, dlBtn, askBtn, tagBtn, shareBtn, printBtn, delBtn);
-  div.append(nameEl, metaEl);
-  if (f.summary){
-    const sumEl = document.createElement("div");
-    sumEl.className = "meta";
-    sumEl.style.lineHeight = "1.6";
-    sumEl.textContent = f.summary;
-    div.append(sumEl);
-  }
-  div.append(row);
-  return div;
-}
-function renderFiles(){
-  const q = $("#search").value.trim().toLowerCase();
-  const list = files.filter(f => !q || [f.name, f.subject, f.unit, f.summary, (f.keywords || []).join(" "), (f.tags || []).join(" "), f.textContent || ""].join(" ").toLowerCase().includes(q));
-  fileListEl.innerHTML = "";
-  if (!list.length){
-    fileListEl.innerHTML = `<div class="empty">まだプリントがありません。<br>「＋ プリント追加」から<br>PDFや写真を追加してください。</div>`;
-    return;
-  }
-  list.forEach(f => fileListEl.append(fileCard(f)));
-}
-
-/* ---------- チャット・Gemini API ---------- */
-const history = [];
-
-function formatMath(text){
-  const sup = {"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","-":"⁻"};
-  return text
-    .replace(/\$\$?([^$]+)\$\$?/g, "$1")
-    .replace(/\\times/g, "×").replace(/\\div/g, "÷")
-    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
-    .replace(/\^\{?(-?\d+)\}?/g, (_, n) => [...n].map(c => sup[c] || c).join(""))
-    .replace(/(\d)\s*\*\s*([a-zA-Z(])/g, "$1×$2")
-    .replace(/([a-zA-Z0-9)])\s*\/\s*([a-zA-Z0-9(])/g, "$1÷$2");
-}
-function renderRich(el, text){
-  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  el.innerHTML = formatMath(esc).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-}
-
-function addMsg(kind, text, presentFiles = []){
-  const div = document.createElement("div");
-  div.className = `msg ${kind}`;
-  const textEl = document.createElement("div");
-  textEl.className = "msg-text";
-  renderRich(textEl, text);
-  div.append(textEl);
-  if (presentFiles && presentFiles.length){
-    const box = document.createElement("div");
-    box.className = "present";
-    presentFiles.forEach(f => box.append(fileCard(f)));
-    div.append(box);
-  }
-  if (kind === "ai" && text !== "考え中…"){
-    const tools = document.createElement("div");
-    tools.className = "tools";
-    const copyBtn = document.createElement("button");
-    copyBtn.textContent = "コピー";
-    copyBtn.onclick = () => navigator.clipboard?.writeText(textEl.textContent);
-    const speakBtn = document.createElement("button");
-    speakBtn.textContent = "読み上げ";
-    speakBtn.onclick = () => {
-      if (!("speechSynthesis" in window)) return;
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(textEl.textContent);
-      u.lang = "ja-JP";
-      speechSynthesis.speak(u);
-    };
-    tools.append(copyBtn, speakBtn);
-    div.append(tools);
-  }
-  chatEl.append(div);
-  chatEl.scrollTop = chatEl.scrollHeight;
-  return div;
-}
-function blobToBase64(blob){
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result).split(",")[1] || "");
-    r.onerror = () => rej(r.error);
-    r.readAsDataURL(blob);
-  });
-}
-function pickFiles(question){
-  const q = question.toLowerCase();
-  const scored = files.map(f => {
-    let score = 0;
-    const base = f.name.replace(/\.[^.]+$/, "").toLowerCase();
-    for (const token of base.split(/[\s_\-・、。()（）]+/)){
-      if (token.length >= 2 && q.includes(token)) score += 2;
-    }
-    if (base && q.includes(base)) score += 5;
-    return { f, score };
-  }).sort((a, b) => b.score - a.score);
-  const hit = scored.filter(s => s.score > 0).map(s => s.f);
-  return (hit.length ? hit : files).slice(0, 6);
-}
-const SYSTEM_PROMPT = `あなたは「printai（プリント案内人）」です。
-ユーザーがアップロードした学校のプリント（PDF・画像・テキスト）に基づいて質問に答えてください。
-ルール:
-- 回答はプリントの内容を根拠にし、どのファイルの内容か分かるようにファイル名を示すこと。
-- プリントに書かれていないことは「プリントには書かれていません」と正直に言い、推測と区別すること。
-- ユーザーがファイルそのものを求めた場合（「見せて」「出して」「ダウンロードしたい」など）は、回答の最後に必ず次の形式の行を付けること:
-  [[FILES: ファイル名1, ファイル名2]]
-  ファイル名はアップロード済みファイル一覧にある名前をそのまま書くこと。
-- 日本語で、中学生にも分かる言葉で、短く正確に答えること。
-- 数式はLaTeX記法（$...$ や ^ や \\frac など）を使わず、教科書の表記で書くこと。掛け算は ×、割り算は ÷、累乗は ² ³ のような上付き文字、分数は (分子)/(分母) の形にすること。例: 3x² - 2x - 2、(2/3)x × 6。
-- 太字の ** は使ってよい。`;
-
-/* 混雑エラー（503 / high demand）のときだけ、少し待って別のモデルで再試行する */
-async function callGemini(contents){
-  const models = [...new Set([settings.model, ...FALLBACK_MODELS])];
-  let lastError = null;
-  for (let i = 0; i < models.length; i++){
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(models[i])}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents
-        })
+      body.dark{
+        --bg:#151412;
+        --paper:#1c1b18;
+        --paper-ruled:rgba(210,198,170,.045);
+        --ink:#e7e2d6;
+        --sub:#9a9383;
+        --rule:#322f29;
+        --rule-strong:#595347;
+        --accent:#8fb0d8;
+        --accent-ink:#14161a;
+        --shu:#d46a54;
+        --user-bg:#25231e;
+        --sys-bg:#22201b;
+        --sys-rule:#4a4436;
       }
-    );
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) return data;
-    const message = data?.error?.message || `HTTP ${res.status}`;
-    lastError = new Error(message);
-    const busy = res.status === 503 || /high demand|overloaded|unavailable/i.test(message);
-    if (!busy || i === models.length - 1) throw lastError;
-    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
-  }
-  throw lastError;
-}
-
-async function ask(question){
-  if (!settings.key){
-    addMsg("sys", "先に右上の「設定」からGemini APIキーを入力してください。");
-    openSettings();
-    return;
-  }
-  const targets = pickFiles(question);
-  const parts = [];
-  const fileListText = "アップロード済みファイル一覧:\n" +
-    (files.length ? files.map(f => `- ${f.name}`).join("\n") : "（なし）") + "\n\n";
-  for (const f of targets){
-    if (f.type === "application/pdf" || f.type.startsWith("image/")){
-      parts.push({ inlineData: { mimeType: f.type, data: await blobToBase64(f.blob) } });
-      parts.push({ text: `（上のファイルは「${f.name}」です）` });
-    } else {
-      parts.push({ text: `--- ファイル「${f.name}」の内容 ---\n${await f.blob.text()}\n--- ここまで ---` });
-    }
-  }
-  parts.push({ text: fileListText + "質問: " + question });
-  const contents = history.slice(-8).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
-  contents.push({ role: "user", parts });
-  const thinking = addMsg("ai", "考え中…");
-  $("#sendBtn").disabled = true;
-  try {
-    const data = await callGemini(contents);
-    let answer = (data.candidates?.[0]?.content?.parts || [])
-      .map(p => p.text || "").join("").trim();
-    if (!answer) throw new Error("回答が空でした。");
-    let present = [];
-    const match = answer.match(/\[\[FILES:\s*([^\]]+)\]\]/);
-    if (match){
-      const names = match[1].split(",").map(s => s.trim());
-      present = files.filter(f => names.includes(f.name));
-      answer = answer.replace(match[0], "").trim();
-    }
-    thinking.remove();
-    addMsg("ai", answer, present);
-    history.push({ role: "user", text: question }, { role: "model", text: answer });
-  } catch (e){
-    thinking.remove();
-    addMsg("sys", `エラー: ${e.message}\nAPIキーとモデル名が正しいか、設定を確認してください。`);
-  } finally {
-    $("#sendBtn").disabled = false;
-  }
-}
-function resizeInput(){
-  inputEl.style.height = "auto";
-  inputEl.style.height = `${Math.min(inputEl.scrollHeight, 140)}px`;
-}
-async function send(){
-  const q = inputEl.value.trim();
-  if (!q || $("#sendBtn").disabled) return;
-  inputEl.value = "";
-  resizeInput();
-  addMsg("user", q);
-  await ask(q);
-}
-
-/* ---------- ドロワー・メニュー・音声 ---------- */
-const drawer = $("#drawer");
-const scrim = $("#scrim");
-function refreshDrawerFoot(){
-  const total = files.reduce((acc, f) => acc + f.size, 0);
-  $("#drawerFoot").textContent =
-    `プリント ${files.length}件 ・ 合計 ${fmtSize(total)}\nモデル: ${settings.model}\nAPIキー: ${settings.key ? "設定済み" : "未設定"}`;
-}
-function openDrawer(){
-  refreshDrawerFoot();
-  drawer.classList.add("open");
-  scrim.classList.add("show");
-}
-function closeDrawer(){
-  drawer.classList.remove("open");
-  scrim.classList.remove("show");
-}
-function downloadText(name, text, type = "text/plain;charset=utf-8"){
-  downloadBlob(name, new Blob([text], { type }));
-}
-function voiceInput(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR){
-    addMsg("sys", "このブラウザは音声入力に対応していません。");
-    return;
-  }
-  const rec = new SR();
-  rec.lang = "ja-JP";
-  rec.onresult = e => {
-    inputEl.value = e.results[0][0].transcript;
-    resizeInput();
-    inputEl.focus();
-  };
-  rec.onerror = () => addMsg("sys", "音声を聞き取れませんでした。");
-  rec.start();
-  addMsg("sys", "聞いています…話してください。");
-}
-const EXAMPLES = [
-  "プリントの一覧を見せて", "数学のプリント見せて", "このプリントの要点を教えて",
-  "テストに出そうなところは？", "分かりやすく説明して", "練習問題を作って"
-];
-function renderChips(){
-  const box = $("#chips");
-  box.innerHTML = "";
-  for (const ex of EXAMPLES){
-    const btn = document.createElement("button");
-    btn.className = "chip";
-    btn.textContent = ex;
-    btn.onclick = () => {
-      inputEl.value = ex;
-      resizeInput();
-      inputEl.focus();
-    };
-    box.append(btn);
-  }
-}
-
-/* ---------- GitHub同期 ---------- */
-function utf8ToBase64(str){
-  const bytes = new TextEncoder().encode(str);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin);
-}
-function base64ToUtf8(b64){
-  const bin = atob(b64.replace(/\s+/g, ""));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-async function ghApi(path, options = {}){
-  const res = await fetch(`https://api.github.com${path}`, {
-    ...options,
-    headers: {
-      "Authorization": `Bearer ${settings.ghToken}`,
-      "Accept": "application/vnd.github+json",
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
-  });
-  if (res.status === 404) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || `GitHub API HTTP ${res.status}`);
-  return data;
-}
-async function ensureRepo(){
-  const parts = settings.ghRepo.split("/");
-  if (parts.length !== 2 || !parts[0] || !parts[1]){
-    throw new Error("同期リポジトリは「所有者/リポジトリ名」形式で入力してください。");
-  }
-  const [owner, name] = parts;
-  const existing = await ghApi(`/repos/${owner}/${name}`);
-  if (existing) return;
-  await ghApi("/user/repos", {
-    method: "POST",
-    body: JSON.stringify({
-      name, private: true,
-      description: "printai のプリント保管庫（端末間同期用・非公開）"
-    })
-  });
-}
-async function printToJSON(f){
-  const { blob, ...meta } = f;
-  return JSON.stringify({ ...meta, data: await blobToBase64(blob) });
-}
-function jsonToPrint(raw){
-  const obj = JSON.parse(raw);
-  const { data, ...meta } = obj;
-  const bin = atob(data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { ...meta, blob: new Blob([bytes], { type: meta.type || "application/octet-stream" }) };
-}
-async function uploadPrint(f){
-  const path = `/repos/${settings.ghRepo}/contents/prints/${encodeURIComponent(f.id)}.json`;
-  const existing = await ghApi(path);
-  await ghApi(path, {
-    method: "PUT",
-    body: JSON.stringify({
-      message: `printai sync: ${f.name}`,
-      content: utf8ToBase64(await printToJSON(f)),
-      ...(existing ? { sha: existing.sha } : {})
-    })
-  });
-}
-let syncing = false;
-async function syncAll(manual = false){
-  if (syncing) return;
-  if (!settings.ghToken){
-    if (manual){
-      addMsg("sys", "先に設定からGitHubトークンを入力してください。");
-      openSettings();
-    }
-    return;
-  }
-  syncing = true;
-  if (manual) addMsg("sys", "GitHubと同期中…");
-  try {
-    await ensureRepo();
-    const remote = (await ghApi(`/repos/${settings.ghRepo}/contents/prints`)) || [];
-    const remoteIds = new Set(
-      remote.filter(x => x.name.endsWith(".json")).map(x => x.name.replace(/\.json$/, ""))
-    );
-    let downloaded = 0;
-    let uploaded = 0;
-    for (const item of remote){
-      if (!item.name.endsWith(".json")) continue;
-      const id = item.name.replace(/\.json$/, "");
-      if (files.some(f => f.id === id)) continue;
-      const fileData = await ghApi(`/repos/${settings.ghRepo}/contents/prints/${encodeURIComponent(item.name)}`);
-      if (!fileData || !fileData.content) continue;
-      const gp = jsonToPrint(base64ToUtf8(fileData.content));
-      gp.owner = window.printaiUid || null;
-      await idbPut(gp);
-      downloaded++;
-    }
-    for (const f of files){
-      if (remoteIds.has(f.id)) continue;
-      await uploadPrint(f);
-      uploaded++;
-    }
-    await loadFiles();
-    if (manual || downloaded || uploaded){
-      addMsg("sys", `同期が完了しました（取り込み ${downloaded}件 / 送信 ${uploaded}件）。`);
-    }
-  } catch (e){
-    if (manual){
-      addMsg("sys", `同期エラー: ${e.message}\nトークンの権限とリポジトリ名を確認してください。`);
-    }
-  } finally {
-    syncing = false;
-  }
-}
-
-/* ---------- 設定ダイアログ ---------- */
-function openSettings(){
-  $("#apiKey").value = localStorage.getItem("printai_api_key") || "";
-  $("#model").value = settings.model;
-  $("#ghToken").value = settings.ghToken;
-  $("#ghRepo").value = settings.ghRepo;
-  $("#settings").showModal();
-}
-$("#settingsBtn").onclick = openSettings;
-$("#settingsCancel").onclick = () => $("#settings").close();
-$("#settingsSave").onclick = () => {
-  settings.key = $("#apiKey").value;
-  settings.model = $("#model").value;
-  settings.ghToken = $("#ghToken").value;
-  settings.ghRepo = $("#ghRepo").value;
-  $("#settings").close();
-  refreshDrawerFoot();
-  addMsg("sys", "設定を保存しました。");
-};
-
-/* ---------- イベント登録 ---------- */
-$("#hamburger").onclick = openDrawer;
-scrim.onclick = closeDrawer;
-$("#libBtn").onclick = () => $("#library").classList.toggle("open");
-$("#closeLib").onclick = () => $("#library").classList.remove("open");
-$("#viewerClose").onclick = () => $("#viewer").close();
-$("#sendBtn").onclick = send;
-inputEl.addEventListener("input", resizeInput);
-inputEl.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing){
-    e.preventDefault();
-    send();
-  }
-});
-const micBtn = document.createElement("button");
-micBtn.textContent = "音声";
-micBtn.title = "音声入力";
-micBtn.ariaLabel = "音声入力";
-micBtn.style.padding = "10px 12px";
-micBtn.style.borderRadius = "12px";
-micBtn.onclick = voiceInput;
-$("#composer").insertBefore(micBtn, $("#sendBtn"));
-$("#uploadBtn").onclick = () => $("#fileInput").click();
-$("#fileInput").onchange = async e => {
-  await addFiles([...e.target.files]);
-  e.target.value = "";
-};
-$("#search").oninput = renderFiles;
-let dragCount = 0;
-addEventListener("dragenter", e => {
-  e.preventDefault();
-  dragCount++;
-  $("#dropHint").style.display = "flex";
-});
-addEventListener("dragleave", () => {
-  if (--dragCount <= 0){
-    dragCount = 0;
-    $("#dropHint").style.display = "none";
-  }
-});
-addEventListener("dragover", e => e.preventDefault());
-addEventListener("drop", async e => {
-  e.preventDefault();
-  dragCount = 0;
-  $("#dropHint").style.display = "none";
-  await addFiles([...e.dataTransfer.files]);
-});
-const menuItems = [
-  ["", "ファイル一覧", () => { closeDrawer(); $("#library").classList.add("open"); }],
-  ["", "プリント追加", () => { closeDrawer(); $("#fileInput").click(); }],
-  ["", "他の端末と同期", () => { closeDrawer(); syncAll(true); }],
-  ["", "ダークモード切替", () => applyDark(!document.body.classList.contains("dark"))],
-  ["", "音声で質問", () => { closeDrawer(); voiceInput(); }],
-  ["", "質問の例を表示", () => { closeDrawer(); renderChips(); }],
-  ["", "チャットを消す", () => {
-    closeDrawer();
-    if (confirm("チャット履歴を消しますか？（プリントは消えません）")){
-      chatEl.innerHTML = "";
-      history.length = 0;
-    }
-  }],
-  ["", "プリント目録を書き出す", () => {
-    closeDrawer();
-    const md = "# プリント目録\n\n" + files.map(f =>
-      `- ${f.name}（${fmtSize(f.size)}・${new Date(f.addedAt).toLocaleDateString("ja-JP")}）`
-    ).join("\n");
-    downloadText("printai-catalog.md", md, "text/markdown;charset=utf-8");
-  }],
-  ["", "チャットを書き出す", () => {
-    closeDrawer();
-    const text = [...chatEl.querySelectorAll(".msg")].map(m => m.textContent).join("\n\n---\n\n");
-    downloadText("printai-chat.txt", text);
-  }],
-  ["", "設定（APIキー・同期）", () => { closeDrawer(); openSettings(); }],
-  ["", "使い方", () => {
-    closeDrawer();
-    addMsg("ai",
-      "使い方:\n1. 「＋ プリント追加」でPDFや写真を追加\n2. 質問するとプリントに基づいて答えます\n3. 「〇〇のプリント見せて」でファイルを提示します\n4. 左上のメニューからダークモードや音声入力、端末間同期も使えます");
-  }]
-];
-const navEl = $("#drawerNav");
-for (const [icon, label, fn] of menuItems){
-  const btn = document.createElement("button");
-  btn.textContent = label;
-  btn.onclick = fn;
-  navEl.append(btn);
-}
-
-/* ---------- 起動 ---------- */
-(async () => {
-  const savedDark = localStorage.getItem("printai_dark");
-  applyDark(savedDark === null ? matchMedia("(prefers-color-scheme: dark)").matches : savedDark === "1");
-  renderChips();
-  await openDB();
-  await loadFiles();
-  addMsg("ai", "こんにちは、プリント案内人です。\nプリント（PDF・写真）を追加して質問してください。「数学のプリント見せて」のように尋ねられたら、ファイルも提示します。");
-  if (!settings.key){
-    addMsg("sys", "最初に右上の「設定」からGemini APIキーを入力してください。1回入れれば、ログインした他の端末でも使えます。");
-  }
-  if (settings.ghToken) syncAll(false);
-})();
-</script>
-
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
-<style>
-  #loginGate{
-    position:fixed;inset:0;z-index:100;background:var(--bg);
-    display:flex;align-items:center;justify-content:center;padding:20px;
-  }
-  #loginGate .box{max-width:360px;width:100%;text-align:center}
-  #loginGate h2{
-    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
-    font-size:26px;letter-spacing:.06em;margin-bottom:6px;
-  }
-  #loginGate p{color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:22px}
-  #loginBtn{
-    width:100%;padding:13px;font-size:15px;border-radius:8px;
-    background:var(--card);border:1px solid var(--border);color:var(--ink);cursor:pointer;
-  }
-  #loginBtn:hover{border-color:var(--sub)}
-  #loginErr{color:var(--shu);font-size:12.5px;margin-top:14px;line-height:1.7;min-height:1em}
-  #userBox{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sub)}
-  #userBox img{width:24px;height:24px;border-radius:50%}
-</style>
-<script>
-/* ===== Firebase ログイン＋アカウントごとのプリント保存 ===== */
-(() => {
-  const firebaseConfig = {
-    apiKey: "AIzaSyBPEl3KL8SVvcUWy6gReyHdNlEtb9HCaf0",
-    authDomain: "printai-6a7f9.firebaseapp.com",
-    projectId: "printai-6a7f9",
-    storageBucket: "printai-6a7f9.firebasestorage.app",
-    messagingSenderId: "673578518867",
-    appId: "1:673578518867:web:da318f457e6244bb12f9a6"
-  };
-  firebase.initializeApp(firebaseConfig);
-  /* reCAPTCHA Enterprise による本人確認（App Check） */
-  try {
-    firebase.appCheck().activate(
-      new firebase.appCheck.ReCaptchaEnterpriseProvider("6LcH9EYuAAAAAIpfcsenL0RTVAyPuE7NiS0bbI2X"),
-      true
-    );
-  } catch (e) { /* App Checkが使えない環境でもアプリは動かす */ }
-  const auth = firebase.auth();
-  const db = firebase.firestore();
-  let currentUser = null;
-  let syncing = false;
-
-  /* ログイン画面 */
-  const gate = document.createElement("div");
-  gate.id = "loginGate";
-  gate.innerHTML = `
-    <div class="box">
-      <h2>printai</h2>
-      <p>プリント案内人<br>ログインすると、プリントがアカウントに保存され、<br>どの端末からでも見られます。</p>
-      <button id="loginBtn">Googleでログイン</button>
-      <div id="loginErr"></div>
-    </div>`;
-  document.body.append(gate);
-  gate.querySelector("#loginBtn").onclick = async () => {
-    const err = gate.querySelector("#loginErr");
-    err.textContent = "";
-    try {
-      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-    } catch (e) {
-      if (e.code === "auth/popup-blocked" || e.code === "auth/cancelled-popup-request") {
-        try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); return; } catch (_) {}
+      *{box-sizing:border-box;margin:0;padding:0}
+      body{
+        font-family:var(--sans);
+        background:var(--bg);
+        color:var(--ink);
+        height:100dvh;
+        display:flex;
+        flex-direction:column;
+        -webkit-font-smoothing:antialiased;
+        line-height:1.65;
       }
-      err.textContent = "ログインできませんでした: " + e.message;
+    
+      /* 上部帳票ヘッダー */
+      header{
+        background:var(--paper);
+        border-bottom:1px solid var(--rule-strong);
+        padding:10px 18px;
+        display:flex;
+        align-items:center;
+        gap:10px;
+        flex-wrap:wrap;
+      }
+      header h1{
+        font-family:var(--serif);
+        font-size:19px;
+        font-weight:600;
+        letter-spacing:.06em;
+        flex:1;
+        min-width:160px;
+        line-height:1.25;
+      }
+      header h1 small{
+        display:block;
+        font-family:var(--sans);
+        font-size:11px;
+        color:var(--sub);
+        font-weight:400;
+        letter-spacing:.05em;
+        margin-top:2px;
+      }
+    
+      /* 活版・帳票ボタン */
+      button{
+        border:1px solid var(--rule);
+        background:var(--paper);
+        color:var(--ink);
+        border-radius:2px;
+        padding:6px 11px;
+        font-size:12.5px;
+        line-height:1.4;
+        cursor:pointer;
+        transition:background-color .14s ease,border-color .14s ease,color .14s ease;
+        font-family:var(--sans);
+        letter-spacing:.02em;
+      }
+      button:hover{
+        background:var(--user-bg);
+        border-color:var(--rule-strong);
+      }
+      button:active{opacity:.82}
+      button:disabled{opacity:.4;cursor:not-allowed}
+      button.primary{
+        background:var(--accent);
+        color:var(--accent-ink);
+        border-color:var(--accent);
+        font-weight:500;
+      }
+      button.primary:hover{
+        opacity:.92;
+      }
+    
+      /* メイン2段構成 */
+      main{flex:1;display:flex;min-height:0}
+    
+      /* 左：プリント目録（ファイル一覧） */
+      #library{
+        width:304px;
+        background:var(--paper);
+        border-right:1px solid var(--rule);
+        display:flex;
+        flex-direction:column;
+      }
+      #library .head{
+        padding:10px 12px;
+        border-bottom:1px solid var(--rule);
+        display:flex;
+        gap:8px;
+        align-items:center;
+      }
+      #search{
+        flex:1;
+        border:none;
+        border-bottom:1px solid var(--rule-strong);
+        border-radius:0;
+        padding:5px 2px;
+        font-size:12.5px;
+        min-width:0;
+        background:transparent;
+        color:var(--ink);
+        outline:none;
+        font-family:var(--sans);
+      }
+      #search:focus{border-bottom-color:var(--accent)}
+      #search::placeholder{color:var(--sub)}
+      #closeLib{padding:4px 8px;font-size:11.5px;color:var(--sub)}
+    
+      #fileList{flex:1;overflow-y:auto;padding:0 14px}
+      .file{
+        padding:13px 0;
+        border-bottom:1px solid var(--rule);
+      }
+      .file:last-child{border-bottom:none}
+      .present .file{
+        border:1px solid var(--rule);
+        border-left:3px solid var(--rule-strong);
+        border-radius:2px;
+        padding:11px 14px;
+        background:var(--paper);
+      }
+      .file .name{
+        font-family:var(--serif);
+        font-size:13.5px;
+        font-weight:600;
+        word-break:break-all;
+        line-height:1.5;
+        letter-spacing:.02em;
+      }
+      .file .meta{
+        font-family:var(--mono);
+        font-size:10.5px;
+        color:var(--sub);
+        margin:4px 0 8px;
+        line-height:1.55;
+        letter-spacing:.01em;
+      }
+      .file .row{display:flex;gap:5px;flex-wrap:wrap}
+      .file button{
+        font-size:11px;
+        padding:2px 7px;
+        border-radius:2px;
+        color:var(--sub);
+        background:transparent;
+      }
+      .file button:hover{color:var(--ink);background:var(--user-bg)}
+      .empty{
+        color:var(--sub);
+        font-size:12.5px;
+        text-align:center;
+        padding:42px 12px;
+        line-height:1.95;
+        font-family:var(--serif);
+      }
+    
+      /* 右：紙面対話欄 */
+      #chatWrap{
+        flex:1;
+        display:flex;
+        flex-direction:column;
+        min-width:0;
+        background:var(--bg);
+      }
+      #chat{
+        flex:1;
+        overflow-y:auto;
+        padding:26px 22px;
+        max-width:820px;
+        width:100%;
+        margin:0 auto;
+        background:var(--paper);
+        border-left:1px solid var(--rule);
+        border-right:1px solid var(--rule);
+        background-image:repeating-linear-gradient(
+          to bottom,
+          transparent 0,
+          transparent 35px,
+          var(--paper-ruled) 35px,
+          var(--paper-ruled) 36px
+        );
+      }
+      .msg{
+        margin-bottom:22px;
+        font-size:14.5px;
+        line-height:1.85;
+        word-break:break-word;
+      }
+      .msg .msg-text{white-space:pre-wrap}
+    
+      /* ユーザー質問：吹き出しではなくノート余白の罫線ブロック */
+      .msg.user{
+        background:var(--user-bg);
+        color:var(--ink);
+        margin-left:auto;
+        max-width:80%;
+        padding:10px 15px;
+        border-radius:2px;
+        border-right:3px solid var(--accent);
+        border-top:1px solid var(--rule);
+        border-bottom:1px solid var(--rule);
+        width:fit-content;
+      }
+      .msg.user::before{
+        content:"質問";
+        display:block;
+        font-family:var(--mono);
+        font-size:10px;
+        letter-spacing:.12em;
+        color:var(--sub);
+        margin-bottom:3px;
+      }
+    
+      /* 案内人回答：朱罫の活字コラム */
+      .msg.ai{
+        border-left:2px solid var(--shu);
+        padding:2px 0 2px 16px;
+        max-width:95%;
+      }
+      .msg.ai::before{
+        content:"案内人";
+        display:block;
+        font-family:var(--serif);
+        font-size:11px;
+        letter-spacing:.12em;
+        color:var(--shu);
+        margin-bottom:4px;
+      }
+    
+      /* 通知・システム行：注記枠 */
+      .msg.sys{
+        background:var(--sys-bg);
+        border:1px solid var(--sys-rule);
+        border-left:3px solid var(--rule-strong);
+        border-radius:2px;
+        padding:9px 14px;
+        font-size:12.5px;
+        line-height:1.7;
+        color:var(--sub);
+        max-width:95%;
+      }
+    
+      .present{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+      .msg .tools{display:flex;gap:6px;margin-top:8px}
+      .msg .tools button{
+        font-size:11px;
+        padding:2px 8px;
+        border-radius:2px;
+        color:var(--sub);
+        background:var(--paper);
+      }
+    
+      /* 質問例：罫線タグ風の角型ボタン */
+      #chips{
+        display:flex;
+        gap:6px;
+        flex-wrap:wrap;
+        padding:8px 18px;
+        max-width:820px;
+        width:100%;
+        margin:0 auto;
+        background:var(--paper);
+        border-left:1px solid var(--rule);
+        border-right:1px solid var(--rule);
+        border-top:1px solid var(--rule);
+      }
+      .chip{
+        font-size:11.5px;
+        border-radius:2px;
+        padding:4px 10px;
+        color:var(--sub);
+        background:transparent;
+        border:1px solid var(--rule);
+      }
+      .chip:hover{color:var(--ink);border-color:var(--rule-strong);background:var(--user-bg)}
+    
+      /* 入力欄 */
+      #composer{
+        display:flex;
+        gap:8px;
+        padding:12px 18px;
+        background:var(--paper);
+        border-top:1px solid var(--rule-strong);
+        align-items:flex-end;
+        justify-content:center;
+      }
+      #input{
+        flex:1;
+        max-width:680px;
+        border:1px solid var(--rule-strong);
+        border-radius:2px;
+        padding:10px 12px;
+        font-size:14px;
+        resize:none;
+        font-family:var(--sans);
+        min-height:42px;
+        max-height:140px;
+        background:var(--bg);
+        color:var(--ink);
+        line-height:1.55;
+        outline:none;
+      }
+      #input:focus{border-color:var(--accent);background:var(--paper)}
+      #input::placeholder{color:var(--sub)}
+      #sendBtn{padding:10px 18px;border-radius:2px;height:42px}
+    
+      /* ダイアログ */
+      dialog{
+        border:1px solid var(--rule-strong);
+        border-radius:2px;
+        padding:22px 24px;
+        width:min(92vw,440px);
+        background:var(--paper);
+        color:var(--ink);
+        margin:auto;
+        box-shadow:0 14px 36px rgba(20,18,12,.22);
+      }
+      dialog::backdrop{background:rgba(20,18,12,.48)}
+      dialog h2{
+        font-family:var(--serif);
+        font-size:17px;
+        font-weight:600;
+        margin-bottom:8px;
+        padding-bottom:8px;
+        border-bottom:1px solid var(--rule);
+        letter-spacing:.05em;
+      }
+      dialog label{
+        font-size:12px;
+        color:var(--sub);
+        display:block;
+        margin:13px 0 4px;
+        letter-spacing:.03em;
+      }
+      dialog input{
+        width:100%;
+        border:1px solid var(--rule);
+        border-radius:2px;
+        padding:8px 10px;
+        font-size:13.5px;
+        background:var(--bg);
+        color:var(--ink);
+        outline:none;
+        font-family:var(--sans);
+      }
+      dialog input:focus{border-color:var(--accent);background:var(--paper)}
+      dialog .note{
+        font-size:11.5px;
+        color:var(--sub);
+        line-height:1.75;
+        margin-top:12px;
+        padding-top:10px;
+        border-top:1px dashed var(--rule);
+      }
+      dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+    
+      #viewer{width:min(96vw,880px);height:88dvh;padding:14px 18px}
+      #viewerBody{height:calc(100% - 46px);overflow:auto;border-top:1px solid var(--rule);padding-top:10px}
+      #viewerBody img{max-width:100%;border:1px solid var(--rule)}
+      #viewerBody iframe{width:100%;height:100%;border:1px solid var(--rule)}
+      #viewerBody pre{white-space:pre-wrap;font-family:var(--mono);font-size:12.5px;line-height:1.75}
+    
+      /* ドロップ領域 */
+      #dropHint{
+        display:none;
+        position:fixed;
+        inset:12px;
+        background:rgba(251,249,243,.92);
+        border:1.5px dashed var(--accent);
+        z-index:50;
+        align-items:center;
+        justify-content:center;
+        font-family:var(--serif);
+        font-size:17px;
+        font-weight:600;
+        color:var(--accent);
+        pointer-events:none;
+        letter-spacing:.08em;
+      }
+      body.dark #dropHint{background:rgba(28,27,24,.92)}
+    
+      /* ハンバーガー＆ドロワー */
+      #hamburger{
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        padding:6px 9px;
+        border:1px solid var(--rule);
+        background:transparent;
+      }
+      #drawer{
+        position:fixed;
+        inset:0 auto 0 0;
+        width:280px;
+        max-width:85vw;
+        background:var(--paper);
+        border-right:1px solid var(--rule-strong);
+        z-index:60;
+        transform:translateX(-105%);
+        transition:transform .24s ease;
+        box-shadow:4px 0 24px rgba(20,18,12,.16);
+        display:flex;
+        flex-direction:column;
+      }
+      #drawer.open{transform:none}
+      #drawer .dhead{
+        padding:16px;
+        border-bottom:1px solid var(--rule-strong);
+        font-family:var(--serif);
+        font-size:16px;
+        font-weight:600;
+        letter-spacing:.06em;
+      }
+      #drawer .dhead small{
+        display:block;
+        color:var(--sub);
+        font-family:var(--sans);
+        font-size:11px;
+        font-weight:400;
+        margin-top:2px;
+        letter-spacing:.05em;
+      }
+      #drawer nav{padding:6px 0;overflow-y:auto;flex:1}
+      #drawer nav button{
+        display:flex;
+        width:100%;
+        text-align:left;
+        border:none;
+        border-bottom:1px solid var(--rule);
+        border-radius:0;
+        background:none;
+        padding:10px 16px;
+        font-size:13px;
+        align-items:center;
+        gap:8px;
+        color:var(--ink);
+      }
+      #drawer nav button:last-child{border-bottom:none}
+      #drawer nav button:hover{background:var(--user-bg)}
+      #drawer .dfoot{
+        padding:12px 16px;
+        border-top:1px solid var(--rule-strong);
+        font-family:var(--mono);
+        font-size:11px;
+        color:var(--sub);
+        line-height:1.75;
+        white-space:pre-wrap;
+        background:var(--bg);
+      }
+      #scrim{position:fixed;inset:0;background:rgba(20,18,12,.42);z-index:55;display:none}
+      #scrim.show{display:block}
+    
+      @media(max-width:760px){
+        #library{
+          position:fixed;
+          inset:0 auto 0 0;
+          z-index:40;
+          transform:translateX(-100%);
+          transition:transform .24s ease;
+          box-shadow:4px 0 20px rgba(20,18,12,.18);
+        }
+        #library.open{transform:none}
+        .msg.user{max-width:90%}
+        #chat{padding:20px 14px;border-left:none;border-right:none}
+        #chips{border-left:none;border-right:none;padding:8px 14px}
+        #composer{padding:10px 12px}
+      }
+    </style>
+    </head>
+    <body>
+    <header>
+      <button id="hamburger" title="メニュー" aria-label="メニューを開く">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <line x1="2" y1="4" x2="14" y2="4"/>
+          <line x1="2" y1="8" x2="14" y2="8"/>
+          <line x1="2" y1="12" x2="14" y2="12"/>
+        </svg>
+      </button>
+      <button id="libBtn">目録</button>
+      <h1>printai<small>プリント案内人 — 収録したプリントをもとに回答します</small></h1>
+      <button id="uploadBtn" class="primary">+ プリント追加</button>
+      <button id="settingsBtn">設定</button>
+    </header>
+    <div id="scrim"></div>
+    <aside id="drawer" aria-label="メニュー">
+      <div class="dhead">printai<small>プリント案内人</small></div>
+      <nav id="drawerNav"></nav>
+      <div class="dfoot" id="drawerFoot"></div>
+    </aside>
+    <main>
+      <aside id="library" aria-label="保存済みプリント一覧">
+        <div class="head">
+          <input id="search" type="search" placeholder="題名・内容・タグで検索">
+          <button id="closeLib" aria-label="ファイル一覧を閉じる">閉じる</button>
+        </div>
+        <div id="fileList"></div>
+      </aside>
+      <section id="chatWrap">
+        <div id="chat" aria-live="polite"></div>
+        <div id="chips"></div>
+        <div id="composer">
+          <textarea id="input" rows="1" placeholder="質問を入力（例：数学のプリントの2番を説明して／理科のプリント見せて）"></textarea>
+          <button id="sendBtn" class="primary">送信</button>
+        </div>
+      </section>
+    </main>
+    <input type="file" id="fileInput" accept="application/pdf,image/*,.txt,.md" multiple hidden>
+    <div id="dropHint">ここにドロップしてプリントを収録</div>
+    <dialog id="settings">
+      <h2>設定</h2>
+      <label for="apiKey">Gemini APIキー（空欄なら共通キーを使います）</label>
+      <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
+      <label for="model">モデル名</label>
+      <input id="model" type="text" placeholder="gemini-3.5-flash-lite">
+      <label for="ghToken">GitHubトークン（端末間同期用・任意）</label>
+      <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
+      <label for="ghRepo">同期リポジトリ（所有者/名前）</label>
+      <input id="ghRepo" type="text" placeholder="Apple197641/printai-data">
+      <p class="note">
+        APIキーとGitHubトークンはこの端末のブラウザ内（localStorage）にだけ保存されます。<br>
+        GitHubトークンは Fine-grained tokens で対象リポジトリの Contents 読み書き権限のみを付与してください。
+      </p>
+      <div class="row">
+        <button id="settingsCancel">キャンセル</button>
+        <button id="settingsSave" class="primary">保存</button>
+      </div>
+    </dialog>
+    <dialog id="viewer">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <strong id="viewerName" style="flex:1;font-family:var(--serif);font-size:14px;word-break:break-all"></strong>
+        <button id="viewerDownload">ダウンロード</button>
+        <button id="viewerClose">閉じる</button>
+      </div>
+      <div id="viewerBody"></div>
+    </dialog>
+    <script>
+    "use strict";
+    const $ = s => document.querySelector(s);
+    const chatEl = $("#chat");
+    const fileListEl = $("#fileList");
+    const inputEl = $("#input");
+    const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
+    const DEFAULT_REPO = "Apple197641/printai-data";
+    const MAX_FILE_BYTES = 20 * 1024 * 1024;
+    
+    /* ---------- 設定・テーマ ---------- */
+    const settings = {
+      get key(){ return localStorage.getItem("printai_api_key") || window.printaiSharedKey || ""; },
+      set key(v){ localStorage.setItem("printai_api_key", v.trim()); },
+      get model(){ return localStorage.getItem("printai_model") || DEFAULT_MODEL; },
+      set model(v){ localStorage.setItem("printai_model", (v || "").trim() || DEFAULT_MODEL); },
+      get ghToken(){ return localStorage.getItem("printai_gh_token") || ""; },
+      set ghToken(v){ localStorage.setItem("printai_gh_token", v.trim()); },
+      get ghRepo(){ return localStorage.getItem("printai_gh_repo") || DEFAULT_REPO; },
+      set ghRepo(v){ localStorage.setItem("printai_gh_repo", (v || "").trim() || DEFAULT_REPO); }
+    };
+    function applyDark(on){
+      document.body.classList.toggle("dark", on);
+      localStorage.setItem("printai_dark", on ? "1" : "0");
     }
-  };
-
-  /* ヘッダーにユーザー表示 */
-  const userBox = document.createElement("span");
-  userBox.id = "userBox";
-  document.querySelector("header").append(userBox);
-
-  const CHUNK = 600000;
-  const knownKey = () => "printai_known_" + (currentUser ? currentUser.uid : "");
-  const getKnown = () => new Set(JSON.parse(localStorage.getItem(knownKey()) || "[]"));
-  const setKnown = set => localStorage.setItem(knownKey(), JSON.stringify([...set]));
-
-  async function uploadPrint(f) {
-    const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(f.id);
-    const data = await blobToBase64(f.blob);
-    const chunks = Math.ceil(data.length / CHUNK) || 1;
-    const { blob, ...meta } = f;
-    await ref.set({ ...meta, chunks });
-    for (let i = 0; i < chunks; i++) {
-      await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
-    }
-  }
-  async function downloadPrint(doc) {
-    const meta = doc.data();
-    let data = "";
-    for (let i = 0; i < (meta.chunks || 1); i++) {
-      const c = await doc.ref.collection("chunks").doc(String(i)).get();
-      data += c.exists ? c.data().data : "";
-    }
-    const bin = atob(data);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const { chunks, ...rest } = meta;
-    return { ...rest, blob: new Blob([bytes], { type: meta.type || "application/octet-stream" }) };
-  }
-  async function deleteRemote(id) {
-    const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(id);
-    const chunks = await ref.collection("chunks").get();
-    const batch = db.batch();
-    chunks.forEach(c => batch.delete(c.ref));
-    batch.delete(ref);
-    await batch.commit();
-  }
-
-  async function syncFirestore(manual) {
-    if (!currentUser || syncing) return;
-    syncing = true;
-    try {
-      const snap = await db.collection("users").doc(currentUser.uid).collection("prints").get();
-      const remoteIds = new Set(snap.docs.map(d => d.id));
-      const known = getKnown();
-      let down = 0, up = 0, del = 0;
-      const allLocal = await idbAll();
-      for (const doc of snap.docs) {
-        const local = allLocal.find(f => f.id === doc.id);
-        if (local) {
-          if (local.owner !== currentUser.uid) {
-            local.owner = currentUser.uid;
-            await idbPut(local);
+    
+    /* ---------- IndexedDB ---------- */
+    let db;
+    function openDB(){
+      return new Promise((res, rej) => {
+        const req = indexedDB.open("printai", 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains("files")){
+            req.result.createObjectStore("files", { keyPath: "id" });
           }
+        };
+        req.onsuccess = () => { db = req.result; res(); };
+        req.onerror = () => rej(req.error);
+      });
+    }
+    function store(mode){ return db.transaction("files", mode).objectStore("files"); }
+    function idbAll(){
+      return new Promise((res, rej) => {
+        const q = store("readonly").getAll();
+        q.onsuccess = () => res(q.result || []);
+        q.onerror = () => rej(q.error);
+      });
+    }
+    function idbPut(item){
+      return new Promise((res, rej) => {
+        const q = store("readwrite").put(item);
+        q.onsuccess = () => res();
+        q.onerror = () => rej(q.error);
+      });
+    }
+    function idbDel(id){
+      return new Promise((res, rej) => {
+        const q = store("readwrite").delete(id);
+        q.onsuccess = () => res();
+        q.onerror = () => rej(q.error);
+      });
+    }
+    let files = [];
+    async function loadFiles(){
+      const uid = window.printaiUid || null;
+      files = (await idbAll()).filter(f => uid && f.owner === uid)
+        .sort((a, b) => b.addedAt - a.addedAt);
+      renderFiles();
+      refreshDrawerFoot();
+    }
+    function isSupportedFile(f){
+      return /^(application\/pdf|image\/|text\/)/.test(f.type) || /\.(txt|md)$/i.test(f.name);
+    }
+    async function addFiles(fileObjs){
+      let added = 0;
+      for (const f of fileObjs){
+        if (!isSupportedFile(f)){
+          addMsg("sys", `「${f.name}」は対応していない形式です（PDF・画像・テキストのみ）。`);
           continue;
         }
-        if (known.has(doc.id)) { await deleteRemote(doc.id); del++; continue; }
-        const p = await downloadPrint(doc);
-        p.owner = currentUser.uid;
-        await idbPut(p);
-        down++;
-      }
-      await loadFiles();
-      for (const f of files) {
-        if (remoteIds.has(f.id)) continue;
-        await uploadPrint(f);
-        up++;
-      }
-      await loadFiles();
-      setKnown(new Set(files.map(f => f.id)));
-      if (manual || down || up) {
-        addMsg("sys", `アカウントと同期しました（取り込み ${down}件 / 保存 ${up}件${del ? ` / 削除反映 ${del}件` : ""}）。`);
-      }
-    } catch (e) {
-      if (manual) addMsg("sys", "同期エラー: " + e.message);
-    } finally {
-      syncing = false;
-    }
-  }
-  window.printaiCloudSync = syncFirestore;
-
-  /* 追加したらすぐ保存 */
-  const origAdd = window.addFiles;
-  if (typeof origAdd === "function") {
-    window.addFiles = async (...args) => { await origAdd(...args); syncFirestore(false); };
-  }
-  setInterval(() => syncFirestore(false), 60000);
-
-  auth.onAuthStateChanged(async user => {
-    currentUser = user;
-    window.printaiUid = user ? user.uid : null;
-    await loadFiles();
-    if (user) {
-      gate.style.display = "none";
-      userBox.innerHTML = "";
-      if (user.photoURL) {
-        const img = document.createElement("img");
-        img.src = user.photoURL;
-        img.alt = "";
-        userBox.append(img);
-      }
-      const name = document.createElement("span");
-      name.textContent = user.displayName || user.email || "";
-      const out = document.createElement("button");
-      out.textContent = "ログアウト";
-      out.onclick = () => auth.signOut();
-      userBox.append(name, out);
-      syncFirestore(false);
-    } else {
-      gate.style.display = "flex";
-      userBox.innerHTML = "";
-      const msgs = document.querySelector("#messages");
-      if (msgs) msgs.innerHTML = "";
-      if (typeof history !== "undefined") history.length = 0;
-    }
-  });
-})();
-</script>
-
-<script>
-/* ===== 追加機能: 自動分類・クイズ・期限・共有・学習記録・メールログイン ===== */
-(() => {
-  const $ = s => document.querySelector(s);
-
-  /* --- 学習記録 --- */
-  const logKey = "printai_activity";
-  const getLog = () => JSON.parse(localStorage.getItem(logKey) || "[]");
-  window.printaiLog = (type, detail) => {
-    const log = getLog();
-    log.push({ type, detail: detail || "", at: Date.now() });
-    localStorage.setItem(logKey, JSON.stringify(log.slice(-500)));
-  };
-  const origSend = window.send;
-  if (typeof origSend === "function") {
-    window.send = async (...a) => { printaiLog("question"); return origSend(...a); };
-  }
-
-  /* --- 自動分類・要約・期限抽出（Gemini） --- */
-  async function classify(f) {
-    if (!settings.key || f.subject) return;
-    try {
-      const parts = [];
-      if (f.type === "application/pdf" || f.type.startsWith("image/")) {
-        parts.push({ inlineData: { mimeType: f.type, data: await blobToBase64(f.blob) } });
-      } else {
-        parts.push({ text: await f.blob.text() });
-      }
-      parts.push({ text: `この学校プリントを分析して、次のJSONだけを返してください（説明文なし）。
-{"subject":"国語/数学/英語/理科/社会/その他 のどれか","unit":"単元名（短く）","summary":"2〜3文の要約","keywords":["重要語句を5つまで"],"deadline":"提出期限が書かれていれば YYYY-MM-DD、なければ空文字","textContent":"本文の重要部分を500字以内で書き起こし"}` });
-      const models = [...new Set([settings.model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])];
-      for (const model of models) {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-          { method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
-            body: JSON.stringify({ contents: [{ role: "user", parts }] }) });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) continue;
-        const text = (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
-        const m = text.match(/\{[\s\S]*\}/);
-        if (!m) return;
-        const info = JSON.parse(m[0]);
-        Object.assign(f, {
-          subject: info.subject || "その他", unit: info.unit || "",
-          summary: info.summary || "", keywords: info.keywords || [],
-          deadline: info.deadline || "", textContent: info.textContent || ""
+        if (f.size > MAX_FILE_BYTES){
+          addMsg("sys", `「${f.name}」は20MBを超えるため追加できません。`);
+          continue;
+        }
+        await idbPut({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: f.name, type: f.type || "text/plain", size: f.size,
+          addedAt: Date.now(), blob: f, owner: window.printaiUid || null
         });
+        added++;
+      }
+      await loadFiles();
+      if (added) addMsg("sys", `${added}件のプリントを追加しました。質問してみてください。`);
+    }
+    
+    /* ---------- ファイル一覧・プレビュー ---------- */
+    function fmtSize(n){
+      if (n < 1024) return `${n}B`;
+      if (n < 1048576) return `${Math.round(n / 1024)}KB`;
+      return `${(n / 1048576).toFixed(1)}MB`;
+    }
+    function fileIcon(f){
+      if (f.type === "application/pdf") return "PDF";
+      if (f.type.startsWith("image/")) return "画像";
+      return "テキスト";
+    }
+    function downloadBlob(name, blob){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    function viewFile(f){
+      $("#viewerName").textContent = f.name;
+      const body = $("#viewerBody");
+      body.innerHTML = "";
+      const url = URL.createObjectURL(f.blob);
+      if (f.type.startsWith("image/")){
+        const img = document.createElement("img");
+        img.src = url; img.alt = f.name; body.append(img);
+      } else if (f.type === "application/pdf"){
+        const iframe = document.createElement("iframe");
+        iframe.src = url; body.append(iframe);
+      } else {
+        f.blob.text().then(t => {
+          const pre = document.createElement("pre");
+          pre.textContent = t; body.append(pre);
+        });
+      }
+      $("#viewerDownload").onclick = () => downloadBlob(f.name, f.blob);
+      $("#viewer").showModal();
+      $("#viewer").addEventListener("close", () => URL.revokeObjectURL(url), { once: true });
+    }
+    function fileCard(f){
+      const div = document.createElement("div");
+      div.className = "file";
+      const nameEl = document.createElement("div");
+      nameEl.className = "name";
+      nameEl.textContent = f.name;
+      const metaEl = document.createElement("div");
+      metaEl.className = "meta";
+      metaEl.textContent = [fileIcon(f), f.subject, f.unit, f.deadline ? "期限 " + f.deadline : "", (f.tags || []).map(t => "#" + t).join(" "), fmtSize(f.size), new Date(f.addedAt).toLocaleDateString("ja-JP")].filter(Boolean).join(" / ");
+      const row = document.createElement("div");
+      row.className = "row";
+      const viewBtn = document.createElement("button");
+      viewBtn.textContent = "開く";
+      viewBtn.onclick = () => viewFile(f);
+      const dlBtn = document.createElement("button");
+      dlBtn.textContent = "保存";
+      dlBtn.onclick = () => downloadBlob(f.name, f.blob);
+      const askBtn = document.createElement("button");
+      askBtn.textContent = "質問する";
+      askBtn.onclick = () => {
+        inputEl.value = `「${f.name}」について、`;
+        resizeInput(); inputEl.focus();
+        $("#library").classList.remove("open");
+      };
+      const delBtn = document.createElement("button");
+      delBtn.textContent = "削除";
+      delBtn.onclick = async () => {
+        if (confirm(`「${f.name}」を削除しますか？`)){
+          await idbDel(f.id);
+          await loadFiles();
+        }
+      };
+      const tagBtn = document.createElement("button");
+      tagBtn.textContent = "タグ";
+      tagBtn.onclick = async () => {
+        const cur = (f.tags || []).join(", ");
+        const v = prompt("タグをカンマ区切りで入力（例: テスト前, 数学）", cur);
+        if (v === null) return;
+        f.tags = v.split(",").map(t => t.trim()).filter(Boolean);
         await idbPut(f);
-        return;
-      }
-    } catch (e) { /* 分類できなくても追加は成功扱い */ }
-  }
-  const prevAdd = window.addFiles;
-  if (typeof prevAdd === "function") {
-    window.addFiles = async (...args) => {
-      await prevAdd(...args);
-      let changed = false;
-      for (const f of files) {
-        if (!f.subject) { await classify(f); changed = true; }
-      }
-      if (changed) {
         await loadFiles();
         if (window.printaiCloudSync) printaiCloudSync(false);
-        checkDeadlines();
+      };
+      const shareBtn = document.createElement("button");
+      shareBtn.textContent = "共有";
+      shareBtn.onclick = () => window.printaiShare && printaiShare(f);
+      const printBtn = document.createElement("button");
+      printBtn.textContent = "印刷";
+      printBtn.onclick = () => {
+        const url = URL.createObjectURL(f.blob);
+        const w = open(url, "_blank");
+        if (w) w.addEventListener("load", () => setTimeout(() => w.print(), 600));
+      };
+      row.append(viewBtn, dlBtn, askBtn, tagBtn, shareBtn, printBtn, delBtn);
+      div.append(nameEl, metaEl);
+      if (f.summary){
+        const sumEl = document.createElement("div");
+        sumEl.className = "meta";
+        sumEl.style.fontFamily = "var(--sans)";
+        sumEl.style.fontSize = "12px";
+        sumEl.style.lineHeight = "1.65";
+        sumEl.textContent = f.summary;
+        div.append(sumEl);
       }
-    };
-  }
-
-  /* --- 期限リマインダー --- */
-  function checkDeadlines() {
-    const soon = files.filter(f => {
-      if (!f.deadline) return false;
-      const days = (new Date(f.deadline) - new Date(new Date().toDateString())) / 86400000;
-      return days >= 0 && days <= 7;
-    });
-    if (soon.length) {
-      addMsg("sys", "期限が近いプリント:\n" + soon.map(f => `・${f.name}（${f.deadline}）`).join("\n"));
+      div.append(row);
+      return div;
     }
-  }
-  setTimeout(checkDeadlines, 2500);
-
-  /* --- 共有リンク --- */
-  window.printaiShare = async f => {
-    try {
-      const db = firebase.firestore();
-      const user = firebase.auth().currentUser;
-      if (!user) { alert("共有にはログインが必要です。"); return; }
-      const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      const data = await blobToBase64(f.blob);
-      const CHUNK = 600000;
-      const chunks = Math.ceil(data.length / CHUNK) || 1;
-      const ref = db.collection("shares").doc(token);
-      await ref.set({ name: f.name, type: f.type, size: f.size, chunks, owner: user.uid, createdAt: Date.now() });
-      for (let i = 0; i < chunks; i++) {
-        await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
+    function renderFiles(){
+      const q = $("#search").value.trim().toLowerCase();
+      const list = files.filter(f => !q || [f.name, f.subject, f.unit, f.summary, (f.keywords || []).join(" "), (f.tags || []).join(" "), f.textContent || ""].join(" ").toLowerCase().includes(q));
+      fileListEl.innerHTML = "";
+      if (!list.length){
+        fileListEl.innerHTML = `<div class="empty">収録されたプリントはありません。<br>「+ プリント追加」から<br>PDFや写真を取り込んでください。</div>`;
+        return;
       }
-      const url = location.origin + location.pathname + "?share=" + token;
-      try { await navigator.clipboard.writeText(url); alert("共有リンクをコピーしました:\n" + url); }
-      catch (e) { prompt("共有リンク:", url); }
-    } catch (e) {
-      alert("共有エラー: " + e.message);
+      list.forEach(f => fileListEl.append(fileCard(f)));
     }
-  };
-
-  /* 共有リンクで開かれたら、ログインなしでそのプリントだけ表示 */
-  (async () => {
-    const token = new URLSearchParams(location.search).get("share");
-    if (!token) return;
-    try {
-      const db = firebase.firestore();
-      const doc = await db.collection("shares").doc(token).get();
-      if (!doc.exists) return;
-      const meta = doc.data();
-      let data = "";
-      for (let i = 0; i < (meta.chunks || 1); i++) {
-        const c = await doc.ref.collection("chunks").doc(String(i)).get();
-        data += c.exists ? c.data().data : "";
+    
+    /* ---------- チャット・Gemini API ---------- */
+    const history = [];
+    
+    function formatMath(text){
+      const sup = {"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","-":"⁻"};
+      return text
+        .replace(/\$\$?([^$]+)\$\$?/g, "$1")
+        .replace(/\\times/g, "×").replace(/\\div/g, "÷")
+        .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1)/($2)")
+        .replace(/\^\{?(-?\d+)\}?/g, (_, n) => [...n].map(c => sup[c] || c).join(""))
+        .replace(/(\d)\s*\*\s*([a-zA-Z(])/g, "$1×$2")
+        .replace(/([a-zA-Z0-9)])\s*\/\s*([a-zA-Z0-9(])/g, "$1÷$2");
+    }
+    function renderRich(el, text){
+      const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      el.innerHTML = formatMath(esc).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    }
+    
+    function addMsg(kind, text, presentFiles = []){
+      const div = document.createElement("div");
+      div.className = `msg ${kind}`;
+      const textEl = document.createElement("div");
+      textEl.className = "msg-text";
+      renderRich(textEl, text);
+      div.append(textEl);
+      if (presentFiles && presentFiles.length){
+        const box = document.createElement("div");
+        box.className = "present";
+        presentFiles.forEach(f => box.append(fileCard(f)));
+        div.append(box);
       }
+      if (kind === "ai" && text !== "考え中…"){
+        const tools = document.createElement("div");
+        tools.className = "tools";
+        const copyBtn = document.createElement("button");
+        copyBtn.textContent = "複写";
+        copyBtn.onclick = () => navigator.clipboard?.writeText(textEl.textContent);
+        const speakBtn = document.createElement("button");
+        speakBtn.textContent = "読み上げ";
+        speakBtn.onclick = () => {
+          if (!("speechSynthesis" in window)) return;
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(textEl.textContent);
+          u.lang = "ja-JP";
+          speechSynthesis.speak(u);
+        };
+        tools.append(copyBtn, speakBtn);
+        div.append(tools);
+      }
+      chatEl.append(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return div;
+    }
+    function blobToBase64(blob){
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).split(",")[1] || "");
+        r.onerror = () => rej(r.error);
+        r.readAsDataURL(blob);
+      });
+    }
+    function pickFiles(question){
+      const q = question.toLowerCase();
+      const scored = files.map(f => {
+        let score = 0;
+        const base = f.name.replace(/\.[^.]+$/, "").toLowerCase();
+        for (const token of base.split(/[\s_\-・、。()（）]+/)){
+          if (token.length >= 2 && q.includes(token)) score += 2;
+        }
+        if (base && q.includes(base)) score += 5;
+        return { f, score };
+      }).sort((a, b) => b.score - a.score);
+      const hit = scored.filter(s => s.score > 0).map(s => s.f);
+      return (hit.length ? hit : files).slice(0, 6);
+    }
+    const SYSTEM_PROMPT = `あなたは「printai（プリント案内人）」です。
+    ユーザーがアップロードした学校のプリント（PDF・画像・テキスト）に基づいて質問に答えてください。
+    ルール:
+    - 回答はプリントの内容を根拠にし、どのファイルの内容か分かるようにファイル名を示すこと。
+    - プリントに書かれていないことは「プリントには書かれていません」と正直に言い、推測と区別すること。
+    - ユーザーがファイルそのものを求めた場合（「見せて」「出して」「ダウンロードしたい」など）は、回答の最後に必ず次の形式の行を付けること:
+      [[FILES: ファイル名1, ファイル名2]]
+      ファイル名はアップロード済みファイル一覧にある名前をそのまま書くこと。
+    - 日本語で、中学生にも分かる言葉で、短く正確に答えること。
+    - 数式はLaTeX記法（$...$ や ^ や \\frac など）を使わず、教科書の表記で書くこと。掛け算は ×、割り算は ÷、累乗は ² ³ のような上付き文字、分数は (分子)/(分母) の形にすること。例: 3x² - 2x - 2、(2/3)x × 6。
+    - 太字の ** は使ってよい。`;
+    
+    /* 混雑エラー（503 / high demand）のときだけ、少し待って別のモデルで再試行する */
+    async function callGemini(contents){
+      const models = [...new Set([settings.model, ...FALLBACK_MODELS])];
+      let lastError = null;
+      for (let i = 0; i < models.length; i++){
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(models[i])}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+              contents
+            })
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return data;
+        const message = data?.error?.message || `HTTP ${res.status}`;
+        lastError = new Error(message);
+        const busy = res.status === 503 || /high demand|overloaded|unavailable/i.test(message);
+        if (!busy || i === models.length - 1) throw lastError;
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+      }
+      throw lastError;
+    }
+    
+    async function ask(question){
+      if (!settings.key){
+        addMsg("sys", "先に右上の「設定」からGemini APIキーを入力してください。");
+        openSettings();
+        return;
+      }
+      const targets = pickFiles(question);
+      const parts = [];
+      const fileListText = "アップロード済みファイル一覧:\n" +
+        (files.length ? files.map(f => `- ${f.name}`).join("\n") : "（なし）") + "\n\n";
+      for (const f of targets){
+        if (f.type === "application/pdf" || f.type.startsWith("image/")){
+          parts.push({ inlineData: { mimeType: f.type, data: await blobToBase64(f.blob) } });
+          parts.push({ text: `（上のファイルは「${f.name}」です）` });
+        } else {
+          parts.push({ text: `--- ファイル「${f.name}」の内容 ---\n${await f.blob.text()}\n--- ここまで ---` });
+        }
+      }
+      parts.push({ text: fileListText + "質問: " + question });
+      const contents = history.slice(-8).map(h => ({ role: h.role, parts: [{ text: h.text }] }));
+      contents.push({ role: "user", parts });
+      const thinking = addMsg("ai", "考え中…");
+      $("#sendBtn").disabled = true;
+      try {
+        const data = await callGemini(contents);
+        let answer = (data.candidates?.[0]?.content?.parts || [])
+          .map(p => p.text || "").join("").trim();
+        if (!answer) throw new Error("回答が空でした。");
+        let present = [];
+        const match = answer.match(/\[\[FILES:\s*([^\]]+)\]\]/);
+        if (match){
+          const names = match[1].split(",").map(s => s.trim());
+          present = files.filter(f => names.includes(f.name));
+          answer = answer.replace(match[0], "").trim();
+        }
+        thinking.remove();
+        addMsg("ai", answer, present);
+        history.push({ role: "user", text: question }, { role: "model", text: answer });
+      } catch (e){
+        thinking.remove();
+        addMsg("sys", `エラー: ${e.message}\nAPIキーとモデル名が正しいか、設定を確認してください。`);
+      } finally {
+        $("#sendBtn").disabled = false;
+      }
+    }
+    function resizeInput(){
+      inputEl.style.height = "auto";
+      inputEl.style.height = `${Math.min(inputEl.scrollHeight, 140)}px`;
+    }
+    async function send(){
+      const q = inputEl.value.trim();
+      if (!q || $("#sendBtn").disabled) return;
+      inputEl.value = "";
+      resizeInput();
+      addMsg("user", q);
+      await ask(q);
+    }
+    
+    /* ---------- ドロワー・メニュー・音声 ---------- */
+    const drawer = $("#drawer");
+    const scrim = $("#scrim");
+    function refreshDrawerFoot(){
+      const total = files.reduce((acc, f) => acc + f.size, 0);
+      $("#drawerFoot").textContent =
+        `プリント ${files.length}件 / 合計 ${fmtSize(total)}\nモデル: ${settings.model}\nAPIキー: ${settings.key ? "設定済み" : "未設定"}`;
+    }
+    function openDrawer(){
+      refreshDrawerFoot();
+      drawer.classList.add("open");
+      scrim.classList.add("show");
+    }
+    function closeDrawer(){
+      drawer.classList.remove("open");
+      scrim.classList.remove("show");
+    }
+    function downloadText(name, text, type = "text/plain;charset=utf-8"){
+      downloadBlob(name, new Blob([text], { type }));
+    }
+    function voiceInput(){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR){
+        addMsg("sys", "このブラウザは音声入力に対応していません。");
+        return;
+      }
+      const rec = new SR();
+      rec.lang = "ja-JP";
+      rec.onresult = e => {
+        inputEl.value = e.results[0][0].transcript;
+        resizeInput();
+        inputEl.focus();
+      };
+      rec.onerror = () => addMsg("sys", "音声を聞き取れませんでした。");
+      rec.start();
+      addMsg("sys", "聞いています…話してください。");
+    }
+    const EXAMPLES = [
+      "プリントの一覧を見せて", "数学のプリント見せて", "このプリントの要点を教えて",
+      "テストに出そうなところは？", "分かりやすく説明して", "練習問題を作って"
+    ];
+    function renderChips(){
+      const box = $("#chips");
+      box.innerHTML = "";
+      for (const ex of EXAMPLES){
+        const btn = document.createElement("button");
+        btn.className = "chip";
+        btn.textContent = ex;
+        btn.onclick = () => {
+          inputEl.value = ex;
+          resizeInput();
+          inputEl.focus();
+        };
+        box.append(btn);
+      }
+    }
+    
+    /* ---------- GitHub同期 ---------- */
+    function utf8ToBase64(str){
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    function base64ToUtf8(b64){
+      const bin = atob(b64.replace(/\s+/g, ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    async function ghApi(path, options = {}){
+      const res = await fetch(`https://api.github.com${path}`, {
+        ...options,
+        headers: {
+          "Authorization": `Bearer ${settings.ghToken}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
+      });
+      if (res.status === 404) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || `GitHub API HTTP ${res.status}`);
+      return data;
+    }
+    async function ensureRepo(){
+      const parts = settings.ghRepo.split("/");
+      if (parts.length !== 2 || !parts[0] || !parts[1]){
+        throw new Error("同期リポジトリは「所有者/リポジトリ名」形式で入力してください。");
+      }
+      const [owner, name] = parts;
+      const existing = await ghApi(`/repos/${owner}/${name}`);
+      if (existing) return;
+      await ghApi("/user/repos", {
+        method: "POST",
+        body: JSON.stringify({
+          name, private: true,
+          description: "printai のプリント保管庫（端末間同期用・非公開）"
+        })
+      });
+    }
+    async function printToJSON(f){
+      const { blob, ...meta } = f;
+      return JSON.stringify({ ...meta, data: await blobToBase64(blob) });
+    }
+    function jsonToPrint(raw){
+      const obj = JSON.parse(raw);
+      const { data, ...meta } = obj;
       const bin = atob(data);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const blob = new Blob([bytes], { type: meta.type });
-      const gate = $("#loginGate");
-      if (gate) gate.style.display = "none";
-      viewFile({ name: meta.name, type: meta.type, size: meta.size, addedAt: meta.createdAt, blob });
-    } catch (e) { /* 共有が読めなければ通常表示 */ }
-  })();
-
-  /* --- クイズ生成 --- */
-  async function makeQuiz() {
-    if (!settings.key) { addMsg("sys", "先に設定からGemini APIキーを入力してください。"); return; }
-    if (!files.length) { addMsg("sys", "プリントを追加してから使ってください。"); return; }
-    printaiLog("quiz");
-    const q = "アップロード済みプリントの内容から、復習クイズを5問作ってください。各問は問題文のあとに改行して「答え: …」と書き、最後にまとめて解説を付けてください。";
-    addMsg("user", "復習クイズを作って");
-    await ask(q);
-  }
-
-  /* --- メニュー追加 --- */
-  const nav = $("#drawerNav");
-  if (nav) {
-    const addItem = (label, fn) => {
-      const b = document.createElement("button");
-      b.textContent = label;
-      b.onclick = () => { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("show"); fn(); };
-      nav.append(b);
+      return { ...meta, blob: new Blob([bytes], { type: meta.type || "application/octet-stream" }) };
+    }
+    async function uploadPrint(f){
+      const path = `/repos/${settings.ghRepo}/contents/prints/${encodeURIComponent(f.id)}.json`;
+      const existing = await ghApi(path);
+      await ghApi(path, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: `printai sync: ${f.name}`,
+          content: utf8ToBase64(await printToJSON(f)),
+          ...(existing ? { sha: existing.sha } : {})
+        })
+      });
+    }
+    let syncing = false;
+    async function syncAll(manual = false){
+      if (syncing) return;
+      if (!settings.ghToken){
+        if (manual){
+          addMsg("sys", "先に設定からGitHubトークンを入力してください。");
+          openSettings();
+        }
+        return;
+      }
+      syncing = true;
+      if (manual) addMsg("sys", "GitHubと同期中…");
+      try {
+        await ensureRepo();
+        const remote = (await ghApi(`/repos/${settings.ghRepo}/contents/prints`)) || [];
+        const remoteIds = new Set(
+          remote.filter(x => x.name.endsWith(".json")).map(x => x.name.replace(/\.json$/, ""))
+        );
+        let downloaded = 0;
+        let uploaded = 0;
+        for (const item of remote){
+          if (!item.name.endsWith(".json")) continue;
+          const id = item.name.replace(/\.json$/, "");
+          if (files.some(f => f.id === id)) continue;
+          const fileData = await ghApi(`/repos/${settings.ghRepo}/contents/prints/${encodeURIComponent(item.name)}`);
+          if (!fileData || !fileData.content) continue;
+          const gp = jsonToPrint(base64ToUtf8(fileData.content));
+          gp.owner = window.printaiUid || null;
+          await idbPut(gp);
+          downloaded++;
+        }
+        for (const f of files){
+          if (remoteIds.has(f.id)) continue;
+          await uploadPrint(f);
+          uploaded++;
+        }
+        await loadFiles();
+        if (manual || downloaded || uploaded){
+          addMsg("sys", `同期が完了しました（取り込み ${downloaded}件 / 送信 ${uploaded}件）。`);
+        }
+      } catch (e){
+        if (manual){
+          addMsg("sys", `同期エラー: ${e.message}\nトークンの権限とリポジトリ名を確認してください。`);
+        }
+      } finally {
+        syncing = false;
+      }
+    }
+    
+    /* ---------- 設定ダイアログ ---------- */
+    function openSettings(){
+      $("#apiKey").value = localStorage.getItem("printai_api_key") || "";
+      $("#model").value = settings.model;
+      $("#ghToken").value = settings.ghToken;
+      $("#ghRepo").value = settings.ghRepo;
+      $("#settings").showModal();
+    }
+    $("#settingsBtn").onclick = openSettings;
+    $("#settingsCancel").onclick = () => $("#settings").close();
+    $("#settingsSave").onclick = () => {
+      settings.key = $("#apiKey").value;
+      settings.model = $("#model").value;
+      settings.ghToken = $("#ghToken").value;
+      settings.ghRepo = $("#ghRepo").value;
+      $("#settings").close();
+      refreshDrawerFoot();
+      addMsg("sys", "設定を保存しました。");
     };
-    addItem("復習クイズを作る", makeQuiz);
-    addItem("期限の一覧", () => {
-      const list = files.filter(f => f.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
-      addMsg("ai", list.length
-        ? "期限のあるプリント:\n" + list.map(f => `・${f.deadline}　${f.name}`).join("\n")
-        : "期限が登録されたプリントはありません。プリントを追加すると自動で読み取ります。");
+    
+    /* ---------- イベント登録 ---------- */
+    $("#hamburger").onclick = openDrawer;
+    scrim.onclick = closeDrawer;
+    $("#libBtn").onclick = () => $("#library").classList.toggle("open");
+    $("#closeLib").onclick = () => $("#library").classList.remove("open");
+    $("#viewerClose").onclick = () => $("#viewer").close();
+    $("#sendBtn").onclick = send;
+    inputEl.addEventListener("input", resizeInput);
+    inputEl.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing){
+        e.preventDefault();
+        send();
+      }
     });
-    addItem("タグで絞り込む", () => {
-      const tags = [...new Set(files.flatMap(f => f.tags || []))];
-      if (!tags.length) { addMsg("sys", "タグはまだありません。ファイルの「タグ」ボタンから付けられます。"); return; }
-      const v = prompt("タグ一覧: " + tags.join(", ") + "\n絞り込むタグを入力（空で解除）", "");
-      if (v === null) return;
-      $("#search").value = v.trim();
-      renderFiles();
-      $("#library").classList.add("open");
+    const micBtn = document.createElement("button");
+    micBtn.textContent = "音声";
+    micBtn.title = "音声入力";
+    micBtn.ariaLabel = "音声入力";
+    micBtn.style.padding = "10px 12px";
+    micBtn.style.borderRadius = "2px";
+    micBtn.style.height = "42px";
+    micBtn.onclick = voiceInput;
+    $("#composer").insertBefore(micBtn, $("#sendBtn"));
+    $("#uploadBtn").onclick = () => $("#fileInput").click();
+    $("#fileInput").onchange = async e => {
+      await addFiles([...e.target.files]);
+      e.target.value = "";
+    };
+    $("#search").oninput = renderFiles;
+    let dragCount = 0;
+    addEventListener("dragenter", e => {
+      e.preventDefault();
+      dragCount++;
+      $("#dropHint").style.display = "flex";
     });
-    addItem("学習記録", () => {
-      const log = getLog();
-      const today = new Date().toDateString();
-      const count = (type, since) => log.filter(x => x.type === type && x.at >= since).length;
-      const dayStart = new Date(today).getTime();
-      addMsg("ai",
-        `学習記録\n今日の質問: ${count("question", dayStart)}回\n累計の質問: ${count("question", 0)}回\nクイズ作成: ${count("quiz", 0)}回\n保存中のプリント: ${files.length}件`);
+    addEventListener("dragleave", () => {
+      if (--dragCount <= 0){
+        dragCount = 0;
+        $("#dropHint").style.display = "none";
+      }
     });
-    addItem("未分類プリントを分類する", async () => {
-      let n = 0;
-      for (const f of files) if (!f.subject) { await classify(f); n++; }
+    addEventListener("dragover", e => e.preventDefault());
+    addEventListener("drop", async e => {
+      e.preventDefault();
+      dragCount = 0;
+      $("#dropHint").style.display = "none";
+      await addFiles([...e.dataTransfer.files]);
+    });
+    const menuItems = [
+      ["", "ファイル一覧", () => { closeDrawer(); $("#library").classList.add("open"); }],
+      ["", "プリント追加", () => { closeDrawer(); $("#fileInput").click(); }],
+      ["", "他の端末と同期", () => { closeDrawer(); syncAll(true); }],
+      ["", "ダークモード切替", () => applyDark(!document.body.classList.contains("dark"))],
+      ["", "音声で質問", () => { closeDrawer(); voiceInput(); }],
+      ["", "質問の例を表示", () => { closeDrawer(); renderChips(); }],
+      ["", "チャットを消す", () => {
+        closeDrawer();
+        if (confirm("チャット履歴を消しますか？（プリントは消えません）")){
+          chatEl.innerHTML = "";
+          history.length = 0;
+        }
+      }],
+      ["", "プリント目録を書き出す", () => {
+        closeDrawer();
+        const md = "# プリント目録\n\n" + files.map(f =>
+          `- ${f.name}（${fmtSize(f.size)}・${new Date(f.addedAt).toLocaleDateString("ja-JP")}）`
+        ).join("\n");
+        downloadText("printai-catalog.md", md, "text/markdown;charset=utf-8");
+      }],
+      ["", "チャットを書き出す", () => {
+        closeDrawer();
+        const text = [...chatEl.querySelectorAll(".msg")].map(m => m.textContent).join("\n\n---\n\n");
+        downloadText("printai-chat.txt", text);
+      }],
+      ["", "設定（APIキー・同期）", () => { closeDrawer(); openSettings(); }],
+      ["", "使い方", () => {
+        closeDrawer();
+        addMsg("ai",
+          "使い方:\n1. 「+ プリント追加」でPDFや写真を追加\n2. 質問するとプリントに基づいて答えます\n3. 「〇〇のプリント見せて」でファイルを提示します\n4. 左上のメニューからダークモードや音声入力、端末間同期も使えます");
+      }]
+    ];
+    const navEl = $("#drawerNav");
+    for (const [icon, label, fn] of menuItems){
+      const btn = document.createElement("button");
+      btn.textContent = label;
+      btn.onclick = fn;
+      navEl.append(btn);
+    }
+    
+    /* ---------- 起動 ---------- */
+    (async () => {
+      const savedDark = localStorage.getItem("printai_dark");
+      applyDark(savedDark === null ? matchMedia("(prefers-color-scheme: dark)").matches : savedDark === "1");
+      renderChips();
+      await openDB();
       await loadFiles();
-      if (window.printaiCloudSync) printaiCloudSync(false);
-      addMsg("sys", n ? `${n}件を分類しました。` : "未分類のプリントはありません。");
-    });
-  }
-
-  /* --- メールログイン（パスワード／リンク） --- */
-  const gate = $("#loginGate");
-  if (gate) {
-    const box = gate.querySelector(".box");
-    const wrap = document.createElement("div");
-    wrap.innerHTML = `
-      <div style="margin:18px 0 10px;color:var(--sub);font-size:12px">またはメールアドレスで</div>
-      <input id="mailAddr" type="email" placeholder="メールアドレス" autocomplete="email"
-        style="width:100%;padding:11px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:8px">
-      <input id="mailPass" type="password" placeholder="パスワード（新規登録も同じ）" autocomplete="current-password"
-        style="width:100%;padding:11px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:8px">
-      <button id="mailLoginBtn" style="width:100%;padding:12px;border-radius:8px;margin-bottom:8px">メールでログイン／新規登録</button>
-      <button id="mailLinkBtn" style="width:100%;padding:12px;border-radius:8px">パスワードなし（メールリンク）でログイン</button>`;
-    box.insertBefore(wrap, gate.querySelector("#loginErr"));
-    const err = gate.querySelector("#loginErr");
-    const addr = () => wrap.querySelector("#mailAddr").value.trim();
-    wrap.querySelector("#mailLoginBtn").onclick = async () => {
-      err.textContent = "";
-      const email = addr(), pass = wrap.querySelector("#mailPass").value;
-      if (!email || pass.length < 6) { err.textContent = "メールアドレスと6文字以上のパスワードを入れてください。"; return; }
-      try {
-        await firebase.auth().signInWithEmailAndPassword(email, pass);
-      } catch (e) {
-        if (e.code === "auth/user-not-found" || e.code === "auth/invalid-credential") {
-          try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
-          catch (e2) { err.textContent = "登録できませんでした: " + e2.message; }
-        } else err.textContent = "ログインできませんでした: " + e.message;
+      addMsg("ai", "こんにちは、プリント案内人です。\nプリント（PDF・写真）を追加して質問してください。「数学のプリント見せて」のように尋ねられたら、ファイルも提示します。");
+      if (!settings.key){
+        addMsg("sys", "最初に右上の「設定」からGemini APIキーを入力してください。1回入れれば、ログインした他の端末でも使えます。");
       }
-    };
-    wrap.querySelector("#mailLinkBtn").onclick = async () => {
-      err.textContent = "";
-      const email = addr();
-      if (!email) { err.textContent = "メールアドレスを入れてください。"; return; }
+      if (settings.ghToken) syncAll(false);
+    })();
+    </script>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+    <style>
+      #loginGate{
+        position:fixed;inset:0;z-index:100;background:var(--bg);
+        display:flex;align-items:center;justify-content:center;padding:20px;
+      }
+      #loginGate .box{
+        max-width:380px;
+        width:100%;
+        text-align:left;
+        background:var(--paper);
+        border:1px solid var(--rule-strong);
+        border-top:3px solid var(--accent);
+        padding:28px 26px;
+        border-radius:2px;
+      }
+      #loginGate h2{
+        font-family:var(--serif);
+        font-size:25px;
+        font-weight:600;
+        letter-spacing:.08em;
+        margin-bottom:6px;
+      }
+      #loginGate p{
+        color:var(--sub);
+        font-size:12.5px;
+        line-height:1.85;
+        margin-bottom:20px;
+        padding-bottom:14px;
+        border-bottom:1px solid var(--rule);
+      }
+      #loginBtn{
+        width:100%;
+        padding:11px 14px;
+        font-size:13.5px;
+        border-radius:2px;
+        background:var(--accent);
+        border:1px solid var(--accent);
+        color:var(--accent-ink);
+        cursor:pointer;
+        font-weight:500;
+      }
+      #loginBtn:hover{opacity:.92}
+      #loginErr{color:var(--shu);font-size:12px;margin-top:12px;line-height:1.7;min-height:1em}
+      #userBox{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+      #userBox img{width:22px;height:22px;border-radius:2px;border:1px solid var(--rule);object-fit:cover}
+    </style>
+    <script>
+    /* ===== Firebase ログイン＋アカウントごとのプリント保存 ===== */
+    (() => {
+      const firebaseConfig = {
+        apiKey: "AIzaSyBPEl3KL8SVvcUWy6gReyHdNlEtb9HCaf0",
+        authDomain: "printai-6a7f9.firebaseapp.com",
+        projectId: "printai-6a7f9",
+        storageBucket: "printai-6a7f9.firebasestorage.app",
+        messagingSenderId: "673578518867",
+        appId: "1:673578518867:web:da318f457e6244bb12f9a6"
+      };
+      firebase.initializeApp(firebaseConfig);
+      /* reCAPTCHA Enterprise による本人確認（App Check） */
       try {
-        await firebase.auth().sendSignInLinkToEmail(email, {
-          url: location.origin + location.pathname, handleCodeInApp: true
+        firebase.appCheck().activate(
+          new firebase.appCheck.ReCaptchaEnterpriseProvider("6LcH9EYuAAAAAIpfcsenL0RTVAyPuE7NiS0bbI2X"),
+          true
+        );
+      } catch (e) { /* App Checkが使えない環境でもアプリは動かす */ }
+      const auth = firebase.auth();
+      const db = firebase.firestore();
+      let currentUser = null;
+      let syncing = false;
+    
+      /* ログイン画面 */
+      const gate = document.createElement("div");
+      gate.id = "loginGate";
+      gate.innerHTML = `
+        <div class="box">
+          <h2>printai</h2>
+          <p>プリント案内人 — 収録帳<br>ログインすると、プリントがアカウントに保存され、<br>どの端末からでも見られます。</p>
+          <button id="loginBtn">Googleでログイン</button>
+          <div id="loginErr"></div>
+        </div>`;
+      document.body.append(gate);
+      gate.querySelector("#loginBtn").onclick = async () => {
+        const err = gate.querySelector("#loginErr");
+        err.textContent = "";
+        try {
+          await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+        } catch (e) {
+          if (e.code === "auth/popup-blocked" || e.code === "auth/cancelled-popup-request") {
+            try { await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()); return; } catch (_) {}
+          }
+          err.textContent = "ログインできませんでした: " + e.message;
+        }
+      };
+    
+      /* ヘッダーにユーザー表示 */
+      const userBox = document.createElement("span");
+      userBox.id = "userBox";
+      document.querySelector("header").append(userBox);
+    
+      const CHUNK = 600000;
+      const knownKey = () => "printai_known_" + (currentUser ? currentUser.uid : "");
+      const getKnown = () => new Set(JSON.parse(localStorage.getItem(knownKey()) || "[]"));
+      const setKnown = set => localStorage.setItem(knownKey(), JSON.stringify([...set]));
+    
+      async function uploadPrint(f) {
+        const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(f.id);
+        const data = await blobToBase64(f.blob);
+        const chunks = Math.ceil(data.length / CHUNK) || 1;
+        const { blob, ...meta } = f;
+        await ref.set({ ...meta, chunks });
+        for (let i = 0; i < chunks; i++) {
+          await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
+        }
+      }
+      async function downloadPrint(doc) {
+        const meta = doc.data();
+        let data = "";
+        for (let i = 0; i < (meta.chunks || 1); i++) {
+          const c = await doc.ref.collection("chunks").doc(String(i)).get();
+          data += c.exists ? c.data().data : "";
+        }
+        const bin = atob(data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const { chunks, ...rest } = meta;
+        return { ...rest, blob: new Blob([bytes], { type: meta.type || "application/octet-stream" }) };
+      }
+      async function deleteRemote(id) {
+        const ref = db.collection("users").doc(currentUser.uid).collection("prints").doc(id);
+        const chunks = await ref.collection("chunks").get();
+        const batch = db.batch();
+        chunks.forEach(c => batch.delete(c.ref));
+        batch.delete(ref);
+        await batch.commit();
+      }
+    
+      async function syncFirestore(manual) {
+        if (!currentUser || syncing) return;
+        syncing = true;
+        try {
+          const snap = await db.collection("users").doc(currentUser.uid).collection("prints").get();
+          const remoteIds = new Set(snap.docs.map(d => d.id));
+          const known = getKnown();
+          let down = 0, up = 0, del = 0;
+          const allLocal = await idbAll();
+          for (const doc of snap.docs) {
+            const local = allLocal.find(f => f.id === doc.id);
+            if (local) {
+              if (local.owner !== currentUser.uid) {
+                local.owner = currentUser.uid;
+                await idbPut(local);
+              }
+              continue;
+            }
+            if (known.has(doc.id)) { await deleteRemote(doc.id); del++; continue; }
+            const p = await downloadPrint(doc);
+            p.owner = currentUser.uid;
+            await idbPut(p);
+            down++;
+          }
+          await loadFiles();
+          for (const f of files) {
+            if (remoteIds.has(f.id)) continue;
+            await uploadPrint(f);
+            up++;
+          }
+          await loadFiles();
+          setKnown(new Set(files.map(f => f.id)));
+          if (manual || down || up) {
+            addMsg("sys", `アカウントと同期しました（取り込み ${down}件 / 保存 ${up}件${del ? ` / 削除反映 ${del}件` : ""}）。`);
+          }
+        } catch (e) {
+          if (manual) addMsg("sys", "同期エラー: " + e.message);
+        } finally {
+          syncing = false;
+        }
+      }
+      window.printaiCloudSync = syncFirestore;
+    
+      /* 追加したらすぐ保存 */
+      const origAdd = window.addFiles;
+      if (typeof origAdd === "function") {
+        window.addFiles = async (...args) => { await origAdd(...args); syncFirestore(false); };
+      }
+      setInterval(() => syncFirestore(false), 60000);
+    
+      auth.onAuthStateChanged(async user => {
+        currentUser = user;
+        window.printaiUid = user ? user.uid : null;
+        await loadFiles();
+        if (user) {
+          gate.style.display = "none";
+          userBox.innerHTML = "";
+          if (user.photoURL) {
+            const img = document.createElement("img");
+            img.src = user.photoURL;
+            img.alt = "";
+            userBox.append(img);
+          }
+          const name = document.createElement("span");
+          name.textContent = user.displayName || user.email || "";
+          const out = document.createElement("button");
+          out.textContent = "ログアウト";
+          out.onclick = () => auth.signOut();
+          userBox.append(name, out);
+          syncFirestore(false);
+        } else {
+          gate.style.display = "flex";
+          userBox.innerHTML = "";
+          const msgs = document.querySelector("#messages");
+          if (msgs) msgs.innerHTML = "";
+          if (typeof history !== "undefined") history.length = 0;
+        }
+      });
+    })();
+    </script>
+    
+    <script>
+    /* ===== 追加機能: 自動分類・クイズ・期限・共有・学習記録・メールログイン ===== */
+    (() => {
+      const $ = s => document.querySelector(s);
+    
+      /* --- 学習記録 --- */
+      const logKey = "printai_activity";
+      const getLog = () => JSON.parse(localStorage.getItem(logKey) || "[]");
+      window.printaiLog = (type, detail) => {
+        const log = getLog();
+        log.push({ type, detail: detail || "", at: Date.now() });
+        localStorage.setItem(logKey, JSON.stringify(log.slice(-500)));
+      };
+      const origSend = window.send;
+      if (typeof origSend === "function") {
+        window.send = async (...a) => { printaiLog("question"); return origSend(...a); };
+      }
+    
+      /* --- 自動分類・要約・期限抽出（Gemini） --- */
+      async function classify(f) {
+        if (!settings.key || f.subject) return;
+        try {
+          const parts = [];
+          if (f.type === "application/pdf" || f.type.startsWith("image/")) {
+            parts.push({ inlineData: { mimeType: f.type, data: await blobToBase64(f.blob) } });
+          } else {
+            parts.push({ text: await f.blob.text() });
+          }
+          parts.push({ text: `この学校プリントを分析して、次のJSONだけを返してください（説明文なし）。
+    {"subject":"国語/数学/英語/理科/社会/その他 のどれか","unit":"単元名（短く）","summary":"2〜3文の要約","keywords":["重要語句を5つまで"],"deadline":"提出期限が書かれていれば YYYY-MM-DD、なければ空文字","textContent":"本文の重要部分を500字以内で書き起こし"}` });
+          const models = [...new Set([settings.model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])];
+          for (const model of models) {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+              { method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+                body: JSON.stringify({ contents: [{ role: "user", parts }] }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) continue;
+            const text = (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+            const m = text.match(/\{[\s\S]*\}/);
+            if (!m) return;
+            const info = JSON.parse(m[0]);
+            Object.assign(f, {
+              subject: info.subject || "その他", unit: info.unit || "",
+              summary: info.summary || "", keywords: info.keywords || [],
+              deadline: info.deadline || "", textContent: info.textContent || ""
+            });
+            await idbPut(f);
+            return;
+          }
+        } catch (e) { /* 分類できなくても追加は成功扱い */ }
+      }
+      const prevAdd = window.addFiles;
+      if (typeof prevAdd === "function") {
+        window.addFiles = async (...args) => {
+          await prevAdd(...args);
+          let changed = false;
+          for (const f of files) {
+            if (!f.subject) { await classify(f); changed = true; }
+          }
+          if (changed) {
+            await loadFiles();
+            if (window.printaiCloudSync) printaiCloudSync(false);
+            checkDeadlines();
+          }
+        };
+      }
+    
+      /* --- 期限リマインダー --- */
+      function checkDeadlines() {
+        const soon = files.filter(f => {
+          if (!f.deadline) return false;
+          const days = (new Date(f.deadline) - new Date(new Date().toDateString())) / 86400000;
+          return days >= 0 && days <= 7;
         });
-        localStorage.setItem("printai_mail_link", email);
-        err.style.color = "var(--sub)";
-        err.textContent = "ログインリンクをメールに送りました。タップして戻ってきてください。";
-      } catch (e) { err.textContent = "送信できませんでした: " + e.message; }
-    };
-    /* メールリンクから戻ってきたとき */
-    if (firebase.auth().isSignInWithEmailLink(location.href)) {
-      let email = localStorage.getItem("printai_mail_link");
-      if (!email) email = prompt("確認のためメールアドレスを入力してください");
-      if (email) {
-        firebase.auth().signInWithEmailLink(email, location.href)
-          .then(() => { localStorage.removeItem("printai_mail_link"); history.replaceState(null, "", location.pathname); })
-          .catch(e => { err.textContent = "リンクログインに失敗しました: " + e.message; });
+        if (soon.length) {
+          addMsg("sys", "期限が近いプリント:\n" + soon.map(f => `・${f.name}（${f.deadline}）`).join("\n"));
+        }
       }
-    }
-  }
-})();
-</script>
-
-<script>
-/* ===== APIキーをアカウントに保存して端末間で共有 ===== */
-(() => {
-  const $ = s => document.querySelector(s);
-  let uid = null;
-  firebase.auth().onAuthStateChanged(async user => {
-    uid = user ? user.uid : null;
-    if (!user) return;
-    if (localStorage.getItem("printai_api_key_owner") !== uid) {
-      localStorage.removeItem("printai_api_key");
-      localStorage.setItem("printai_api_key_owner", uid);
-    }
-    try {
-      const shared = await firebase.firestore()
-        .collection("shared").doc("apiKey").get();
-      if (shared.exists && shared.data().geminiKey) {
-        window.printaiSharedKey = shared.data().geminiKey;
+      setTimeout(checkDeadlines, 2500);
+    
+      /* --- 共有リンク --- */
+      window.printaiShare = async f => {
+        try {
+          const db = firebase.firestore();
+          const user = firebase.auth().currentUser;
+          if (!user) { alert("共有にはログインが必要です。"); return; }
+          const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          const data = await blobToBase64(f.blob);
+          const CHUNK = 600000;
+          const chunks = Math.ceil(data.length / CHUNK) || 1;
+          const ref = db.collection("shares").doc(token);
+          await ref.set({ name: f.name, type: f.type, size: f.size, chunks, owner: user.uid, createdAt: Date.now() });
+          for (let i = 0; i < chunks; i++) {
+            await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
+          }
+          const url = location.origin + location.pathname + "?share=" + token;
+          try { await navigator.clipboard.writeText(url); alert("共有リンクをコピーしました:\n" + url); }
+          catch (e) { prompt("共有リンク:", url); }
+        } catch (e) {
+          alert("共有エラー: " + e.message);
+        }
+      };
+    
+      /* 共有リンクで開かれたら、ログインなしでそのプリントだけ表示 */
+      (async () => {
+        const token = new URLSearchParams(location.search).get("share");
+        if (!token) return;
+        try {
+          const db = firebase.firestore();
+          const doc = await db.collection("shares").doc(token).get();
+          if (!doc.exists) return;
+          const meta = doc.data();
+          let data = "";
+          for (let i = 0; i < (meta.chunks || 1); i++) {
+            const c = await doc.ref.collection("chunks").doc(String(i)).get();
+            data += c.exists ? c.data().data : "";
+          }
+          const bin = atob(data);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: meta.type });
+          const gate = $("#loginGate");
+          if (gate) gate.style.display = "none";
+          viewFile({ name: meta.name, type: meta.type, size: meta.size, addedAt: meta.createdAt, blob });
+        } catch (e) { /* 共有が読めなければ通常表示 */ }
+      })();
+    
+      /* --- クイズ生成 --- */
+      async function makeQuiz() {
+        if (!settings.key) { addMsg("sys", "先に設定からGemini APIキーを入力してください。"); return; }
+        if (!files.length) { addMsg("sys", "プリントを追加してから使ってください。"); return; }
+        printaiLog("quiz");
+        const q = "アップロード済みプリントの内容から、復習クイズを5問作ってください。各問は問題文のあとに改行して「答え: …」と書き、最後にまとめて解説を付けてください。";
+        addMsg("user", "復習クイズを作って");
+        await ask(q);
       }
-    } catch (e) { /* 共通キーがなければ自分のキーを使う */ }
-    try {
-      const doc = await firebase.firestore()
-        .collection("users").doc(uid).collection("settings").doc("api").get();
-      if (doc.exists && doc.data().geminiKey && !localStorage.getItem("printai_api_key")) {
-        localStorage.setItem("printai_api_key", doc.data().geminiKey);
+    
+      /* --- メニュー追加 --- */
+      const nav = $("#drawerNav");
+      if (nav) {
+        const addItem = (label, fn) => {
+          const b = document.createElement("button");
+          b.textContent = label;
+          b.onclick = () => { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("show"); fn(); };
+          nav.append(b);
+        };
+        addItem("復習クイズを作る", makeQuiz);
+        addItem("期限の一覧", () => {
+          const list = files.filter(f => f.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
+          addMsg("ai", list.length
+            ? "期限のあるプリント:\n" + list.map(f => `・${f.deadline} ${f.name}`).join("\n")
+            : "期限が登録されたプリントはありません。プリントを追加すると自動で読み取ります。");
+        });
+        addItem("タグで絞り込む", () => {
+          const tags = [...new Set(files.flatMap(f => f.tags || []))];
+          if (!tags.length) { addMsg("sys", "タグはまだありません。ファイルの「タグ」ボタンから付けられます。"); return; }
+          const v = prompt("タグ一覧: " + tags.join(", ") + "\n絞り込むタグを入力（空で解除）", "");
+          if (v === null) return;
+          $("#search").value = v.trim();
+          renderFiles();
+          $("#library").classList.add("open");
+        });
+        addItem("学習記録", () => {
+          const log = getLog();
+          const today = new Date().toDateString();
+          const count = (type, since) => log.filter(x => x.type === type && x.at >= since).length;
+          const dayStart = new Date(today).getTime();
+          addMsg("ai",
+            `学習記録\n今日の質問: ${count("question", dayStart)}回\n累計の質問: ${count("question", 0)}回\nクイズ作成: ${count("quiz", 0)}回\n保存中のプリント: ${files.length}件`);
+        });
+        addItem("未分類プリントを分類する", async () => {
+          let n = 0;
+          for (const f of files) if (!f.subject) { await classify(f); n++; }
+          await loadFiles();
+          if (window.printaiCloudSync) printaiCloudSync(false);
+          addMsg("sys", n ? `${n}件を分類しました。` : "未分類のプリントはありません。");
+        });
+      }
+    
+      /* --- メールログイン（パスワード／リンク） --- */
+      const gate = $("#loginGate");
+      if (gate) {
+        const box = gate.querySelector(".box");
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `
+          <div style="margin:16px 0 10px;padding-top:12px;border-top:1px dashed var(--rule);color:var(--sub);font-size:11.5px;letter-spacing:.03em">またはメールアドレスで</div>
+          <input id="mailAddr" type="email" placeholder="メールアドレス" autocomplete="email"
+            style="width:100%;padding:9px 10px;border:1px solid var(--rule);border-radius:2px;background:var(--bg);color:var(--ink);font-size:13px;margin-bottom:8px">
+          <input id="mailPass" type="password" placeholder="パスワード（新規登録も同じ）" autocomplete="current-password"
+            style="width:100%;padding:9px 10px;border:1px solid var(--rule);border-radius:2px;background:var(--bg);color:var(--ink);font-size:13px;margin-bottom:8px">
+          <button id="mailLoginBtn" style="width:100%;padding:10px 12px;border-radius:2px;margin-bottom:8px">メールでログイン / 新規登録</button>
+          <button id="mailLinkBtn" style="width:100%;padding:10px 12px;border-radius:2px">パスワードなし（メールリンク）でログイン</button>`;
+        box.insertBefore(wrap, gate.querySelector("#loginErr"));
+        const err = gate.querySelector("#loginErr");
+        const addr = () => wrap.querySelector("#mailAddr").value.trim();
+        wrap.querySelector("#mailLoginBtn").onclick = async () => {
+          err.textContent = "";
+          const email = addr(), pass = wrap.querySelector("#mailPass").value;
+          if (!email || pass.length < 6) { err.textContent = "メールアドレスと6文字以上のパスワードを入れてください。"; return; }
+          try {
+            await firebase.auth().signInWithEmailAndPassword(email, pass);
+          } catch (e) {
+            if (e.code === "auth/user-not-found" || e.code === "auth/invalid-credential") {
+              try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
+              catch (e2) { err.textContent = "登録できませんでした: " + e2.message; }
+            } else err.textContent = "ログインできませんでした: " + e.message;
+          }
+        };
+        wrap.querySelector("#mailLinkBtn").onclick = async () => {
+          err.textContent = "";
+          const email = addr();
+          if (!email) { err.textContent = "メールアドレスを入れてください。"; return; }
+          try {
+            await firebase.auth().sendSignInLinkToEmail(email, {
+              url: location.origin + location.pathname, handleCodeInApp: true
+            });
+            localStorage.setItem("printai_mail_link", email);
+            err.style.color = "var(--sub)";
+            err.textContent = "ログインリンクをメールに送りました。タップして戻ってきてください。";
+          } catch (e) { err.textContent = "送信できませんでした: " + e.message; }
+        };
+        /* メールリンクから戻ってきたとき */
+        if (firebase.auth().isSignInWithEmailLink(location.href)) {
+          let email = localStorage.getItem("printai_mail_link");
+          if (!email) email = prompt("確認のためメールアドレスを入力してください");
+          if (email) {
+            firebase.auth().signInWithEmailLink(email, location.href)
+              .then(() => { localStorage.removeItem("printai_mail_link"); history.replaceState(null, "", location.pathname); })
+              .catch(e => { err.textContent = "リンクログインに失敗しました: " + e.message; });
+          }
+        }
+      }
+    })();
+    </script>
+    
+    <script>
+    /* ===== APIキーをアカウントに保存して端末間で共有 ===== */
+    (() => {
+      const $ = s => document.querySelector(s);
+      let uid = null;
+      firebase.auth().onAuthStateChanged(async user => {
+        uid = user ? user.uid : null;
+        if (!user) return;
+        if (localStorage.getItem("printai_api_key_owner") !== uid) {
+          localStorage.removeItem("printai_api_key");
+          localStorage.setItem("printai_api_key_owner", uid);
+        }
+        try {
+          const shared = await firebase.firestore()
+            .collection("shared").doc("apiKey").get();
+          if (shared.exists && shared.data().geminiKey) {
+            window.printaiSharedKey = shared.data().geminiKey;
+          }
+        } catch (e) { /* 共通キーがなければ自分のキーを使う */ }
+        try {
+          const doc = await firebase.firestore()
+            .collection("users").doc(uid).collection("settings").doc("api").get();
+          if (doc.exists && doc.data().geminiKey && !localStorage.getItem("printai_api_key")) {
+            localStorage.setItem("printai_api_key", doc.data().geminiKey);
+            localStorage.setItem("printai_api_key_owner", uid);
+            if (doc.data().model) localStorage.setItem("printai_model", doc.data().model);
+            addMsg("sys", "アカウントに保存されたAPIキーを読み込みました。");
+          }
+        } catch (e) { /* 読めなくても手入力で使える */ }
+      });
+      $("#settingsSave").addEventListener("click", async () => {
+        if (!uid) return;
+        const key = localStorage.getItem("printai_api_key") || "";
+        if (!key) return;
         localStorage.setItem("printai_api_key_owner", uid);
-        if (doc.data().model) localStorage.setItem("printai_model", doc.data().model);
-        addMsg("sys", "アカウントに保存されたAPIキーを読み込みました。");
+        try {
+          await firebase.firestore()
+            .collection("users").doc(uid).collection("settings").doc("api")
+            .set({ geminiKey: key, model: settings.model });
+          try {
+            await firebase.firestore()
+              .collection("shared").doc("apiKey")
+              .set({ geminiKey: key, model: settings.model });
+            window.printaiSharedKey = key;
+          } catch (e) { /* 管理者以外は共通キーを変更できない */ }
+        } catch (e) { /* 保存失敗でもこの端末では使える */ }
+      });
+    })();
+    </script>
+    
+    <script>
+    /* ===== 新規ログイン通知 ===== */
+    (() => {
+      const NOTIFY_TO = "1976.apple.41.sub2@gmail.com";
+      const OWNER_EMAILS = ["1976.apple.41@gmail.com", "1976.apple.41.sub2@gmail.com"];
+      function sendNotify(subject, message, showResult) {
+        return fetch("https://formsubmit.co/ajax/" + NOTIFY_TO, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ _subject: subject, message })
+        }).then(r => r.text()).then(t => {
+          if (showResult) addMsg("sys", "通知テスト結果: " + t.slice(0, 300));
+        }).catch(e => {
+          if (showResult) addMsg("sys", "通知テスト失敗: " + e.message);
+        });
       }
-    } catch (e) { /* 読めなくても手入力で使える */ }
-  });
-  $("#settingsSave").addEventListener("click", async () => {
-    if (!uid) return;
-    const key = localStorage.getItem("printai_api_key") || "";
-    if (!key) return;
-    localStorage.setItem("printai_api_key_owner", uid);
-    try {
-      await firebase.firestore()
-        .collection("users").doc(uid).collection("settings").doc("api")
-        .set({ geminiKey: key, model: settings.model });
-      try {
-        await firebase.firestore()
-          .collection("shared").doc("apiKey")
-          .set({ geminiKey: key, model: settings.model });
-        window.printaiSharedKey = key;
-      } catch (e) { /* 管理者以外は共通キーを変更できない */ }
-    } catch (e) { /* 保存失敗でもこの端末では使える */ }
-  });
-})();
-</script>
-
-<script>
-/* ===== 新規ログイン通知 ===== */
-(() => {
-  const NOTIFY_TO = "1976.apple.41.sub2@gmail.com";
-  const OWNER_EMAILS = ["1976.apple.41@gmail.com", "1976.apple.41.sub2@gmail.com"];
-  function sendNotify(subject, message, showResult) {
-    return fetch("https://formsubmit.co/ajax/" + NOTIFY_TO, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ _subject: subject, message })
-    }).then(r => r.text()).then(t => {
-      if (showResult) addMsg("sys", "通知テスト結果: " + t.slice(0, 300));
-    }).catch(e => {
-      if (showResult) addMsg("sys", "通知テスト失敗: " + e.message);
-    });
-  }
-  window.printaiNotifyTest = () =>
-    sendNotify("printai ログイン通知テスト",
-      "printaiのログイン通知テストです。時刻: " + new Date().toLocaleString("ja-JP"), true);
-  firebase.auth().onAuthStateChanged(user => {
-    if (!user || !user.email || OWNER_EMAILS.includes(user.email)) return;
-    const created = Date.parse(user.metadata.creationTime || "");
-    const isNew = created && (Date.now() - created) < 24 * 60 * 60 * 1000;
-    const flag = "printai_notified_" + user.uid;
-    if (!isNew || localStorage.getItem(flag)) return;
-    localStorage.setItem(flag, "1");
-    sendNotify("printaiに新しい人がログインしました",
-      `新しいユーザーがprintaiにログインしました。
-メール: ${user.email}
-名前: ${user.displayName || "(なし)"}
-時刻: ${new Date().toLocaleString("ja-JP")}`,
-      false);
-  });
-  const nav = document.querySelector("#drawerNav");
-  if (nav) {
-    const b = document.createElement("button");
-    b.textContent = "ログイン通知テスト送信";
-    b.onclick = () => {
-      document.querySelector("#drawer").classList.remove("open");
-      document.querySelector("#scrim").classList.remove("show");
-      addMsg("sys", "通知テストを送信しました。結果を待っています…");
-      window.printaiNotifyTest();
-    };
-    nav.append(b);
-  }
-})();
-</script>
-</body>
-</html>
+      window.printaiNotifyTest = () =>
+        sendNotify("printai ログイン通知テスト",
+          "printaiのログイン通知テストです。時刻: " + new Date().toLocaleString("ja-JP"), true);
+      firebase.auth().onAuthStateChanged(user => {
+        if (!user || !user.email || OWNER_EMAILS.includes(user.email)) return;
+        const created = Date.parse(user.metadata.creationTime || "");
+        const isNew = created && (Date.now() - created) < 24 * 60 * 60 * 1000;
+        const flag = "printai_notified_" + user.uid;
+        if (!isNew || localStorage.getItem(flag)) return;
+        localStorage.setItem(flag, "1");
+        sendNotify("printaiに新しい人がログインしました",
+          `新しいユーザーがprintaiにログインしました。
+    メール: ${user.email}
+    名前: ${user.displayName || "(なし)"}
+    時刻: ${new Date().toLocaleString("ja-JP")}`,
+          false);
+      });
+      const nav = document.querySelector("#drawerNav");
+      if (nav) {
+        const b = document.createElement("button");
+        b.textContent = "ログイン通知テスト送信";
+        b.onclick = () => {
+          document.querySelector("#drawer").classList.remove("open");
+          document.querySelector("#scrim").classList.remove("show");
+          addMsg("sys", "通知テストを送信しました。結果を待っています…");
+          window.printaiNotifyTest();
+        };
+        nav.append(b);
+      }
+    })();
+    </script>
+    </body>
+    </html>
