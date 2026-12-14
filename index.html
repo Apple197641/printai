@@ -6,147 +6,172 @@
 <title>printai - プリント案内人</title>
 <style>
   :root{
-    --bg:#f5f6f8;--card:#fff;--ink:#1c1e21;--sub:#6b7280;
-    --accent:#2563eb;--accent2:#1d4ed8;--border:#e2e4e9;
-    --user:#2563eb;--ai:#eef2ff;--sys-bg:#fff7e6;--sys-border:#f2d492;
+    --bg:#f7f5f0;--card:#fffdf8;--ink:#26241f;--sub:#8a8578;
+    --accent:#2e4a7a;--accent2:#22395f;--border:#e3ded2;--shu:#b3402a;
+    --user:#2e4a7a;--ai:transparent;--sys-bg:#f3ecdc;--sys-border:#ddd0ae;
   }
   body.dark{
-    --bg:#14161a;--card:#1e2126;--ink:#e8eaed;--sub:#9aa0a6;
-    --border:#33373f;--ai:#232a3d;--sys-bg:#2a2416;--sys-border:#5c491e;
+    --bg:#171713;--card:#1f1f1b;--ink:#e9e6dc;--sub:#98937f;
+    --border:#33322b;--accent:#8fb0dd;--accent2:#a8c2e6;--user:#33507e;
+    --sys-bg:#29241a;--sys-border:#4d422a;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{
     font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
     background:var(--bg);color:var(--ink);height:100dvh;display:flex;flex-direction:column;
+    -webkit-font-smoothing:antialiased;
   }
   header{
     background:var(--card);border-bottom:1px solid var(--border);
-    padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   }
-  header h1{font-size:17px;flex:1;min-width:160px}
-  header h1 small{display:block;font-size:11px;color:var(--sub);font-weight:normal}
+  header h1{
+    font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+    font-size:19px;font-weight:600;letter-spacing:.04em;flex:1;min-width:160px;
+  }
+  header h1 small{
+    display:block;font-family:-apple-system,"Hiragino Sans",sans-serif;
+    font-size:11px;color:var(--sub);font-weight:normal;letter-spacing:.08em;margin-top:2px;
+  }
   button{
-    border:1px solid var(--border);background:var(--card);color:var(--ink);
-    border-radius:9px;padding:7px 12px;font-size:13px;cursor:pointer;transition:opacity .15s,background .15s;
+    border:1px solid var(--border);background:transparent;color:var(--ink);
+    border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;
+    transition:background .15s,border-color .15s;font-family:inherit;
   }
-  button:hover{background:rgba(127,127,127,.08)}
-  button:active{opacity:.7}
-  button:disabled{opacity:.45;cursor:not-allowed}
+  button:hover{background:rgba(120,110,80,.08)}
+  button:active{opacity:.75}
+  button:disabled{opacity:.4;cursor:not-allowed}
   .primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  body.dark .primary{color:#14161c}
   .primary:hover{background:var(--accent2)}
   main{flex:1;display:flex;min-height:0}
   #library{
-    width:280px;background:var(--card);border-right:1px solid var(--border);
+    width:288px;background:var(--card);border-right:1px solid var(--border);
     display:flex;flex-direction:column;
   }
-  #library .head{padding:10px;border-bottom:1px solid var(--border);display:flex;gap:6px}
+  #library .head{padding:12px;border-bottom:1px solid var(--border);display:flex;gap:6px}
   #search{
-    flex:1;border:1px solid var(--border);border-radius:8px;
-    padding:7px 9px;font-size:13px;min-width:0;background:var(--bg);color:var(--ink);
+    flex:1;border:none;border-bottom:1px solid var(--border);border-radius:0;
+    padding:7px 2px;font-size:13px;min-width:0;background:transparent;color:var(--ink);outline:none;
   }
-  #fileList{flex:1;overflow-y:auto;padding:8px}
-  .file{
-    border:1px solid var(--border);border-radius:10px;padding:9px;
-    margin-bottom:8px;background:var(--card);
-  }
-  .file .name{font-size:13px;font-weight:600;word-break:break-all}
-  .file .meta{font-size:11px;color:var(--sub);margin:3px 0 7px}
+  #search:focus{border-bottom-color:var(--accent)}
+  #fileList{flex:1;overflow-y:auto;padding:4px 12px}
+  .file{padding:12px 2px;border-bottom:1px solid var(--border)}
+  .present .file{border:1px solid var(--border);border-radius:6px;padding:12px;background:var(--card)}
+  .file .name{font-size:13.5px;font-weight:600;word-break:break-all;line-height:1.5}
+  .file .meta{font-size:11px;color:var(--sub);margin:3px 0 8px;letter-spacing:.03em}
   .file .row{display:flex;gap:6px;flex-wrap:wrap}
-  .file button{font-size:12px;padding:5px 9px}
-  .empty{color:var(--sub);font-size:13px;text-align:center;padding:24px 10px;line-height:1.7}
+  .file button{font-size:12px;padding:4px 9px;border-radius:999px}
+  .empty{color:var(--sub);font-size:13px;text-align:center;padding:36px 10px;line-height:1.9}
   #chatWrap{flex:1;display:flex;flex-direction:column;min-width:0}
-  #chat{flex:1;overflow-y:auto;padding:14px}
-  .msg{
-    max-width:82%;padding:10px 13px;border-radius:15px;margin-bottom:10px;
-    font-size:14px;line-height:1.65;word-break:break-word;
-  }
+  #chat{flex:1;overflow-y:auto;padding:22px 18px;max-width:820px;width:100%;margin:0 auto}
+  .msg{margin-bottom:18px;font-size:14.5px;line-height:1.8;word-break:break-word}
   .msg .msg-text{white-space:pre-wrap}
-  .msg.user{background:var(--user);color:#fff;margin-left:auto;border-bottom-right-radius:4px}
-  .msg.ai{background:var(--ai);border-bottom-left-radius:4px}
-  .msg.sys{
-    background:var(--sys-bg);border:1px solid var(--sys-border);
-    font-size:13px;max-width:92%;
+  .msg.user{
+    background:var(--user);color:#fff;margin-left:auto;max-width:78%;
+    padding:10px 14px;border-radius:14px 14px 4px 14px;width:fit-content;
   }
-  .present{margin-top:8px;display:flex;flex-direction:column;gap:6px}
-  .present .file{margin:0}
-  .msg .tools{display:flex;gap:6px;margin-top:7px}
-  .msg .tools button{font-size:11px;padding:3px 8px;background:rgba(127,127,127,.14)}
-  #chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 14px 6px}
-  .chip{font-size:12px;border-radius:999px;padding:6px 11px}
+  .msg.ai{border-left:2px solid var(--shu);padding:2px 0 2px 14px;max-width:94%}
+  .msg.sys{
+    background:var(--sys-bg);border:1px solid var(--sys-border);border-radius:6px;
+    padding:10px 13px;font-size:13px;max-width:94%;
+  }
+  .present{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .msg .tools{display:flex;gap:6px;margin-top:8px}
+  .msg .tools button{font-size:11px;padding:3px 9px;border-radius:999px;color:var(--sub)}
+  #chips{display:flex;gap:7px;flex-wrap:wrap;padding:0 18px 8px;max-width:820px;width:100%;margin:0 auto}
+  .chip{font-size:12px;border-radius:999px;padding:6px 12px;color:var(--sub)}
+  .chip:hover{color:var(--ink);border-color:var(--sub)}
   #composer{
-    display:flex;gap:8px;padding:10px;background:var(--card);
+    display:flex;gap:8px;padding:12px 16px;background:var(--card);
     border-top:1px solid var(--border);align-items:flex-end;
   }
+  #composer>*{max-width:820px}
   #input{
-    flex:1;border:1px solid var(--border);border-radius:12px;padding:10px 12px;
-    font-size:14px;resize:none;font-family:inherit;min-height:42px;max-height:140px;
-    background:var(--bg);color:var(--ink);line-height:1.45;
+    flex:1;border:1px solid var(--border);border-radius:10px;padding:11px 13px;
+    font-size:14.5px;resize:none;font-family:inherit;min-height:44px;max-height:140px;
+    background:var(--bg);color:var(--ink);line-height:1.5;outline:none;
   }
-  #sendBtn{padding:10px 18px;border-radius:12px}
+  #input:focus{border-color:var(--accent)}
+  #sendBtn{padding:11px 20px;border-radius:10px}
   dialog{
-    border:1px solid var(--border);border-radius:16px;padding:20px;
+    border:1px solid var(--border);border-radius:10px;padding:22px;
     width:min(92vw,440px);background:var(--card);color:var(--ink);margin:auto;
+    box-shadow:0 18px 50px rgba(30,25,10,.18);
   }
-  dialog::backdrop{background:rgba(0,0,0,.4)}
-  dialog h2{font-size:16px;margin-bottom:8px}
-  dialog label{font-size:12px;color:var(--sub);display:block;margin:12px 0 4px}
+  dialog::backdrop{background:rgba(25,22,15,.45)}
+  dialog h2{
+    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
+    font-size:17px;margin-bottom:6px;letter-spacing:.04em;
+  }
+  dialog label{font-size:12px;color:var(--sub);display:block;margin:14px 0 4px;letter-spacing:.04em}
   dialog input{
-    width:100%;border:1px solid var(--border);border-radius:9px;
-    padding:9px;font-size:14px;background:var(--bg);color:var(--ink);
+    width:100%;border:1px solid var(--border);border-radius:6px;
+    padding:9px;font-size:14px;background:var(--bg);color:var(--ink);outline:none;
   }
-  dialog .note{font-size:12px;color:var(--sub);line-height:1.6;margin-top:10px}
-  dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-  #viewer{width:min(96vw,880px);height:88dvh;padding:12px}
+  dialog input:focus{border-color:var(--accent)}
+  dialog .note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:12px}
+  dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+  #viewer{width:min(96vw,880px);height:88dvh;padding:14px}
   #viewerBody{height:calc(100% - 46px);overflow:auto}
-  #viewerBody img{max-width:100%;border-radius:8px}
+  #viewerBody img{max-width:100%;border-radius:4px}
   #viewerBody iframe{width:100%;height:100%;border:none}
-  #viewerBody pre{white-space:pre-wrap;font-size:13px;line-height:1.6}
+  #viewerBody pre{white-space:pre-wrap;font-size:13px;line-height:1.7}
   #dropHint{
-    display:none;position:fixed;inset:0;background:rgba(37,99,235,.14);
-    border:3px dashed var(--accent);z-index:50;align-items:center;justify-content:center;
-    font-size:20px;font-weight:700;color:var(--accent2);pointer-events:none;
+    display:none;position:fixed;inset:0;background:rgba(46,74,122,.1);
+    border:2px dashed var(--accent);z-index:50;align-items:center;justify-content:center;
+    font-size:19px;font-weight:600;color:var(--accent);pointer-events:none;letter-spacing:.06em;
   }
-  #hamburger{font-size:18px;line-height:1;padding:7px 11px}
+  #hamburger{font-size:17px;line-height:1;padding:7px 10px;border:none}
   #drawer{
     position:fixed;inset:0 auto 0 0;width:280px;max-width:85vw;background:var(--card);
-    z-index:60;transform:translateX(-105%);transition:transform .25s;
-    box-shadow:2px 0 20px rgba(0,0,0,.22);display:flex;flex-direction:column;
+    z-index:60;transform:translateX(-105%);transition:transform .28s cubic-bezier(.32,.72,.24,1);
+    box-shadow:2px 0 24px rgba(30,25,10,.16);display:flex;flex-direction:column;
   }
   #drawer.open{transform:none}
-  #drawer .dhead{padding:16px;border-bottom:1px solid var(--border);font-weight:700}
-  #drawer .dhead small{display:block;color:var(--sub);font-weight:normal;font-size:11px;margin-top:3px}
+  #drawer .dhead{
+    padding:18px 16px 14px;border-bottom:1px solid var(--border);
+    font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:16px;letter-spacing:.05em;
+  }
+  #drawer .dhead small{
+    display:block;color:var(--sub);font-family:-apple-system,"Hiragino Sans",sans-serif;
+    font-size:11px;margin-top:3px;letter-spacing:.08em;
+  }
   #drawer nav{padding:8px;overflow-y:auto;flex:1}
   #drawer nav button{
     display:flex;width:100%;text-align:left;border:none;background:none;
-    padding:11px 10px;font-size:14px;border-radius:9px;align-items:center;gap:10px;
+    padding:11px 10px;font-size:14px;border-radius:6px;align-items:center;gap:10px;
   }
+  #drawer nav button:hover{background:rgba(120,110,80,.08)}
   #drawer .dfoot{
     padding:12px 16px;border-top:1px solid var(--border);
-    font-size:12px;color:var(--sub);line-height:1.7;white-space:pre-wrap;
+    font-size:12px;color:var(--sub);line-height:1.8;white-space:pre-wrap;
   }
-  #scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:55;display:none}
+  #scrim{position:fixed;inset:0;background:rgba(25,22,15,.4);z-index:55;display:none}
   #scrim.show{display:block}
   @media(max-width:760px){
     #library{
       position:fixed;inset:0 auto 0 0;z-index:40;
-      transform:translateX(-100%);transition:transform .25s;box-shadow:2px 0 16px rgba(0,0,0,.18);
+      transform:translateX(-100%);transition:transform .28s cubic-bezier(.32,.72,.24,1);
+      box-shadow:2px 0 20px rgba(30,25,10,.18);
     }
     #library.open{transform:none}
-    .msg{max-width:92%}
+    .msg.user{max-width:88%}
+    #chat{padding:18px 14px}
   }
 </style>
 </head>
 <body>
 <header>
   <button id="hamburger" title="メニュー" aria-label="メニューを開く">☰</button>
-  <button id="libBtn">📁 ファイル</button>
+  <button id="libBtn">ファイル</button>
   <h1>printai<small>プリント案内人 — アップロードしたプリントに基づいて答えます</small></h1>
   <button id="uploadBtn" class="primary">＋ プリント追加</button>
-  <button id="settingsBtn">⚙️ 設定</button>
+  <button id="settingsBtn">設定</button>
 </header>
 <div id="scrim"></div>
 <aside id="drawer" aria-label="メニュー">
-  <div class="dhead">☰ メニュー<small>printai - プリント案内人</small></div>
+  <div class="dhead">printai<small>プリント案内人</small></div>
   <nav id="drawerNav"></nav>
   <div class="dfoot" id="drawerFoot"></div>
 </aside>
@@ -297,9 +322,9 @@ function fmtSize(n){
   return `${(n / 1048576).toFixed(1)}MB`;
 }
 function fileIcon(f){
-  if (f.type === "application/pdf") return "📄";
-  if (f.type.startsWith("image/")) return "🖼️";
-  return "📝";
+  if (f.type === "application/pdf") return "PDF";
+  if (f.type.startsWith("image/")) return "画像";
+  return "テキスト";
 }
 function downloadBlob(name, blob){
   const url = URL.createObjectURL(blob);
@@ -333,10 +358,10 @@ function fileCard(f){
   div.className = "file";
   const nameEl = document.createElement("div");
   nameEl.className = "name";
-  nameEl.textContent = `${fileIcon(f)} ${f.name}`;
+  nameEl.textContent = f.name;
   const metaEl = document.createElement("div");
   metaEl.className = "meta";
-  metaEl.textContent = `${fmtSize(f.size)} ・ ${new Date(f.addedAt).toLocaleDateString("ja-JP")}`;
+  metaEl.textContent = `${fileIcon(f)} ・ ${fmtSize(f.size)} ・ ${new Date(f.addedAt).toLocaleDateString("ja-JP")}`;
   const row = document.createElement("div");
   row.className = "row";
   const viewBtn = document.createElement("button");
@@ -397,7 +422,7 @@ function addMsg(kind, text, presentFiles = []){
     copyBtn.textContent = "コピー";
     copyBtn.onclick = () => navigator.clipboard?.writeText(textEl.textContent);
     const speakBtn = document.createElement("button");
-    speakBtn.textContent = "🔊 読み上げ";
+    speakBtn.textContent = "読み上げ";
     speakBtn.onclick = () => {
       if (!("speechSynthesis" in window)) return;
       speechSynthesis.cancel();
@@ -473,7 +498,7 @@ async function callGemini(contents){
 
 async function ask(question){
   if (!settings.key){
-    addMsg("sys", "先に右上の「⚙️ 設定」からGemini APIキーを入力してください。");
+    addMsg("sys", "先に右上の「設定」からGemini APIキーを入力してください。");
     openSettings();
     return;
   }
@@ -564,7 +589,7 @@ function voiceInput(){
   };
   rec.onerror = () => addMsg("sys", "音声を聞き取れませんでした。");
   rec.start();
-  addMsg("sys", "🎤 聞いています…話してください。");
+  addMsg("sys", "聞いています…話してください。");
 }
 const EXAMPLES = [
   "プリントの一覧を見せて", "数学のプリント見せて", "このプリントの要点を教えて",
@@ -665,7 +690,7 @@ async function syncAll(manual = false){
     return;
   }
   syncing = true;
-  if (manual) addMsg("sys", "☁️ GitHubと同期中…");
+  if (manual) addMsg("sys", "GitHubと同期中…");
   try {
     await ensureRepo();
     const remote = (await ghApi(`/repos/${settings.ghRepo}/contents/prints`)) || [];
@@ -690,7 +715,7 @@ async function syncAll(manual = false){
     }
     await loadFiles();
     if (manual || downloaded || uploaded){
-      addMsg("sys", `☁️ 同期が完了しました（取り込み ${downloaded}件 / 送信 ${uploaded}件）。`);
+      addMsg("sys", `同期が完了しました（取り込み ${downloaded}件 / 送信 ${uploaded}件）。`);
     }
   } catch (e){
     if (manual){
@@ -736,7 +761,7 @@ inputEl.addEventListener("keydown", e => {
   }
 });
 const micBtn = document.createElement("button");
-micBtn.textContent = "🎤";
+micBtn.textContent = "音声";
 micBtn.title = "音声入力";
 micBtn.ariaLabel = "音声入力";
 micBtn.style.padding = "10px 12px";
@@ -769,42 +794,42 @@ addEventListener("drop", async e => {
   await addFiles([...e.dataTransfer.files]);
 });
 const menuItems = [
-  ["📁", "ファイル一覧", () => { closeDrawer(); $("#library").classList.add("open"); }],
-  ["＋", "プリント追加", () => { closeDrawer(); $("#fileInput").click(); }],
-  ["☁️", "他の端末と同期", () => { closeDrawer(); syncAll(true); }],
-  ["🌙", "ダークモード切替", () => applyDark(!document.body.classList.contains("dark"))],
-  ["🎤", "音声で質問", () => { closeDrawer(); voiceInput(); }],
-  ["💡", "質問の例を表示", () => { closeDrawer(); renderChips(); }],
-  ["🧹", "チャットを消す", () => {
+  ["", "ファイル一覧", () => { closeDrawer(); $("#library").classList.add("open"); }],
+  ["", "プリント追加", () => { closeDrawer(); $("#fileInput").click(); }],
+  ["", "他の端末と同期", () => { closeDrawer(); syncAll(true); }],
+  ["", "ダークモード切替", () => applyDark(!document.body.classList.contains("dark"))],
+  ["", "音声で質問", () => { closeDrawer(); voiceInput(); }],
+  ["", "質問の例を表示", () => { closeDrawer(); renderChips(); }],
+  ["", "チャットを消す", () => {
     closeDrawer();
     if (confirm("チャット履歴を消しますか？（プリントは消えません）")){
       chatEl.innerHTML = "";
       history.length = 0;
     }
   }],
-  ["📋", "プリント目録を書き出す", () => {
+  ["", "プリント目録を書き出す", () => {
     closeDrawer();
     const md = "# プリント目録\n\n" + files.map(f =>
       `- ${f.name}（${fmtSize(f.size)}・${new Date(f.addedAt).toLocaleDateString("ja-JP")}）`
     ).join("\n");
     downloadText("printai-catalog.md", md, "text/markdown;charset=utf-8");
   }],
-  ["💬", "チャットを書き出す", () => {
+  ["", "チャットを書き出す", () => {
     closeDrawer();
     const text = [...chatEl.querySelectorAll(".msg")].map(m => m.textContent).join("\n\n---\n\n");
     downloadText("printai-chat.txt", text);
   }],
-  ["⚙️", "設定（APIキー・同期）", () => { closeDrawer(); openSettings(); }],
-  ["❓", "使い方", () => {
+  ["", "設定（APIキー・同期）", () => { closeDrawer(); openSettings(); }],
+  ["", "使い方", () => {
     closeDrawer();
     addMsg("ai",
-      "使い方:\n1. 「＋ プリント追加」でPDFや写真を追加\n2. 質問するとプリントに基づいて答えます\n3. 「〇〇のプリント見せて」でファイルを提示します\n4. 左上の☰メニューからダークモードや音声入力、端末間同期も使えます");
+      "使い方:\n1. 「＋ プリント追加」でPDFや写真を追加\n2. 質問するとプリントに基づいて答えます\n3. 「〇〇のプリント見せて」でファイルを提示します\n4. 左上のメニューからダークモードや音声入力、端末間同期も使えます");
   }]
 ];
 const navEl = $("#drawerNav");
 for (const [icon, label, fn] of menuItems){
   const btn = document.createElement("button");
-  btn.textContent = `${icon}  ${label}`;
+  btn.textContent = label;
   btn.onclick = fn;
   navEl.append(btn);
 }
@@ -818,7 +843,7 @@ for (const [icon, label, fn] of menuItems){
   await loadFiles();
   addMsg("ai", "こんにちは、プリント案内人です。\nプリント（PDF・写真）を追加して質問してください。「数学のプリント見せて」のように尋ねられたら、ファイルも提示します。");
   if (!settings.key){
-    addMsg("sys", "最初に右上の「⚙️ 設定」から、Google AI Studioで作ったGemini APIキーを入力してください。");
+    addMsg("sys", "最初に右上の「設定」から、Google AI Studioで作ったGemini APIキーを入力してください。");
   }
   if (settings.ghToken) syncAll(false);
 })();
