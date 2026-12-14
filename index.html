@@ -196,7 +196,7 @@
 <div id="dropHint">ここにドロップしてプリントを追加</div>
 <dialog id="settings">
   <h2>設定</h2>
-  <label for="apiKey">Gemini APIキー（Google AI Studioで作成したもの）</label>
+  <label for="apiKey">Gemini APIキー（アカウントに保存され、他の端末でも使えます）</label>
   <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
   <label for="model">モデル名</label>
   <input id="model" type="text" placeholder="gemini-3.5-flash-lite">
@@ -757,7 +757,7 @@ async function syncAll(manual = false){
 
 /* ---------- 設定ダイアログ ---------- */
 function openSettings(){
-  $("#apiKey").value = settings.key;
+  $("#apiKey").value = localStorage.getItem("printai_api_key") || "";
   $("#model").value = settings.model;
   $("#ghToken").value = settings.ghToken;
   $("#ghRepo").value = settings.ghRepo;
@@ -872,7 +872,7 @@ for (const [icon, label, fn] of menuItems){
   await loadFiles();
   addMsg("ai", "こんにちは、プリント案内人です。\nプリント（PDF・写真）を追加して質問してください。「数学のプリント見せて」のように尋ねられたら、ファイルも提示します。");
   if (!settings.key){
-    addMsg("sys", "最初に右上の「設定」から、Google AI Studioで作ったGemini APIキーを入力してください。");
+    addMsg("sys", "最初に右上の「設定」からGemini APIキーを入力してください。1回入れれば、ログインした他の端末でも使えます。");
   }
   if (settings.ghToken) syncAll(false);
 })();
@@ -1291,6 +1291,37 @@ for (const [icon, label, fn] of menuItems){
       }
     }
   }
+})();
+</script>
+
+<script>
+/* ===== APIキーをアカウントに保存して端末間で共有 ===== */
+(() => {
+  const $ = s => document.querySelector(s);
+  let uid = null;
+  firebase.auth().onAuthStateChanged(async user => {
+    uid = user ? user.uid : null;
+    if (!user) return;
+    try {
+      const doc = await firebase.firestore()
+        .collection("users").doc(uid).collection("settings").doc("api").get();
+      if (doc.exists && doc.data().geminiKey && !localStorage.getItem("printai_api_key")) {
+        localStorage.setItem("printai_api_key", doc.data().geminiKey);
+        if (doc.data().model) localStorage.setItem("printai_model", doc.data().model);
+        addMsg("sys", "アカウントに保存されたAPIキーを読み込みました。");
+      }
+    } catch (e) { /* 読めなくても手入力で使える */ }
+  });
+  $("#settingsSave").addEventListener("click", async () => {
+    if (!uid) return;
+    const key = localStorage.getItem("printai_api_key") || "";
+    if (!key) return;
+    try {
+      await firebase.firestore()
+        .collection("users").doc(uid).collection("settings").doc("api")
+        .set({ geminiKey: key, model: settings.model });
+    } catch (e) { /* 保存失敗でもこの端末では使える */ }
+  });
 })();
 </script>
 </body>
