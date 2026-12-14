@@ -178,7 +178,7 @@
 <main>
   <aside id="library" aria-label="保存済みプリント一覧">
     <div class="head">
-      <input id="search" type="search" placeholder="ファイル名で検索">
+      <input id="search" type="search" placeholder="名前・中身・タグで検索">
       <button id="closeLib" aria-label="ファイル一覧を閉じる">✕</button>
     </div>
     <div id="fileList"></div>
@@ -361,7 +361,7 @@ function fileCard(f){
   nameEl.textContent = f.name;
   const metaEl = document.createElement("div");
   metaEl.className = "meta";
-  metaEl.textContent = `${fileIcon(f)} ・ ${fmtSize(f.size)} ・ ${new Date(f.addedAt).toLocaleDateString("ja-JP")}`;
+  metaEl.textContent = [fileIcon(f), f.subject, f.unit, f.deadline ? "期限 " + f.deadline : "", (f.tags || []).map(t => "#" + t).join(" "), fmtSize(f.size), new Date(f.addedAt).toLocaleDateString("ja-JP")].filter(Boolean).join(" ・ ");
   const row = document.createElement("div");
   row.className = "row";
   const viewBtn = document.createElement("button");
@@ -385,13 +385,42 @@ function fileCard(f){
       await loadFiles();
     }
   };
-  row.append(viewBtn, dlBtn, askBtn, delBtn);
-  div.append(nameEl, metaEl, row);
+  const tagBtn = document.createElement("button");
+  tagBtn.textContent = "タグ";
+  tagBtn.onclick = async () => {
+    const cur = (f.tags || []).join(", ");
+    const v = prompt("タグをカンマ区切りで入力（例: テスト前, 数学）", cur);
+    if (v === null) return;
+    f.tags = v.split(",").map(t => t.trim()).filter(Boolean);
+    await idbPut(f);
+    await loadFiles();
+    if (window.printaiCloudSync) printaiCloudSync(false);
+  };
+  const shareBtn = document.createElement("button");
+  shareBtn.textContent = "共有";
+  shareBtn.onclick = () => window.printaiShare && printaiShare(f);
+  const printBtn = document.createElement("button");
+  printBtn.textContent = "印刷";
+  printBtn.onclick = () => {
+    const url = URL.createObjectURL(f.blob);
+    const w = open(url, "_blank");
+    if (w) w.addEventListener("load", () => setTimeout(() => w.print(), 600));
+  };
+  row.append(viewBtn, dlBtn, askBtn, tagBtn, shareBtn, printBtn, delBtn);
+  div.append(nameEl, metaEl);
+  if (f.summary){
+    const sumEl = document.createElement("div");
+    sumEl.className = "meta";
+    sumEl.style.lineHeight = "1.6";
+    sumEl.textContent = f.summary;
+    div.append(sumEl);
+  }
+  div.append(row);
   return div;
 }
 function renderFiles(){
   const q = $("#search").value.trim().toLowerCase();
-  const list = files.filter(f => !q || f.name.toLowerCase().includes(q));
+  const list = files.filter(f => !q || [f.name, f.subject, f.unit, f.summary, (f.keywords || []).join(" "), (f.tags || []).join(" "), f.textContent || ""].join(" ").toLowerCase().includes(q));
   fileListEl.innerHTML = "";
   if (!list.length){
     fileListEl.innerHTML = `<div class="empty">まだプリントがありません。<br>「＋ プリント追加」から<br>PDFや写真を追加してください。</div>`;
@@ -1025,6 +1054,243 @@ for (const [icon, label, fn] of menuItems){
       userBox.innerHTML = "";
     }
   });
+})();
+</script>
+
+<script>
+/* ===== 追加機能: 自動分類・クイズ・期限・共有・学習記録・メールログイン ===== */
+(() => {
+  const $ = s => document.querySelector(s);
+
+  /* --- 学習記録 --- */
+  const logKey = "printai_activity";
+  const getLog = () => JSON.parse(localStorage.getItem(logKey) || "[]");
+  window.printaiLog = (type, detail) => {
+    const log = getLog();
+    log.push({ type, detail: detail || "", at: Date.now() });
+    localStorage.setItem(logKey, JSON.stringify(log.slice(-500)));
+  };
+  const origSend = window.send;
+  if (typeof origSend === "function") {
+    window.send = async (...a) => { printaiLog("question"); return origSend(...a); };
+  }
+
+  /* --- 自動分類・要約・期限抽出（Gemini） --- */
+  async function classify(f) {
+    if (!settings.key || f.subject) return;
+    try {
+      const parts = [];
+      if (f.type === "application/pdf" || f.type.startsWith("image/")) {
+        parts.push({ inlineData: { mimeType: f.type, data: await blobToBase64(f.blob) } });
+      } else {
+        parts.push({ text: await f.blob.text() });
+      }
+      parts.push({ text: `この学校プリントを分析して、次のJSONだけを返してください（説明文なし）。
+{"subject":"国語/数学/英語/理科/社会/その他 のどれか","unit":"単元名（短く）","summary":"2〜3文の要約","keywords":["重要語句を5つまで"],"deadline":"提出期限が書かれていれば YYYY-MM-DD、なければ空文字","textContent":"本文の重要部分を500字以内で書き起こし"}` });
+      const models = [...new Set([settings.model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])];
+      for (const model of models) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          { method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+            body: JSON.stringify({ contents: [{ role: "user", parts }] }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) continue;
+        const text = (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+        const m = text.match(/\{[\s\S]*\}/);
+        if (!m) return;
+        const info = JSON.parse(m[0]);
+        Object.assign(f, {
+          subject: info.subject || "その他", unit: info.unit || "",
+          summary: info.summary || "", keywords: info.keywords || [],
+          deadline: info.deadline || "", textContent: info.textContent || ""
+        });
+        await idbPut(f);
+        return;
+      }
+    } catch (e) { /* 分類できなくても追加は成功扱い */ }
+  }
+  const prevAdd = window.addFiles;
+  if (typeof prevAdd === "function") {
+    window.addFiles = async (...args) => {
+      await prevAdd(...args);
+      let changed = false;
+      for (const f of files) {
+        if (!f.subject) { await classify(f); changed = true; }
+      }
+      if (changed) {
+        await loadFiles();
+        if (window.printaiCloudSync) printaiCloudSync(false);
+        checkDeadlines();
+      }
+    };
+  }
+
+  /* --- 期限リマインダー --- */
+  function checkDeadlines() {
+    const soon = files.filter(f => {
+      if (!f.deadline) return false;
+      const days = (new Date(f.deadline) - new Date(new Date().toDateString())) / 86400000;
+      return days >= 0 && days <= 7;
+    });
+    if (soon.length) {
+      addMsg("sys", "期限が近いプリント:\n" + soon.map(f => `・${f.name}（${f.deadline}）`).join("\n"));
+    }
+  }
+  setTimeout(checkDeadlines, 2500);
+
+  /* --- 共有リンク --- */
+  window.printaiShare = async f => {
+    try {
+      const db = firebase.firestore();
+      const user = firebase.auth().currentUser;
+      if (!user) { alert("共有にはログインが必要です。"); return; }
+      const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const data = await blobToBase64(f.blob);
+      const CHUNK = 600000;
+      const chunks = Math.ceil(data.length / CHUNK) || 1;
+      const ref = db.collection("shares").doc(token);
+      await ref.set({ name: f.name, type: f.type, size: f.size, chunks, owner: user.uid, createdAt: Date.now() });
+      for (let i = 0; i < chunks; i++) {
+        await ref.collection("chunks").doc(String(i)).set({ data: data.slice(i * CHUNK, (i + 1) * CHUNK) });
+      }
+      const url = location.origin + location.pathname + "?share=" + token;
+      try { await navigator.clipboard.writeText(url); alert("共有リンクをコピーしました:\n" + url); }
+      catch (e) { prompt("共有リンク:", url); }
+    } catch (e) {
+      alert("共有エラー: " + e.message);
+    }
+  };
+
+  /* 共有リンクで開かれたら、ログインなしでそのプリントだけ表示 */
+  (async () => {
+    const token = new URLSearchParams(location.search).get("share");
+    if (!token) return;
+    try {
+      const db = firebase.firestore();
+      const doc = await db.collection("shares").doc(token).get();
+      if (!doc.exists) return;
+      const meta = doc.data();
+      let data = "";
+      for (let i = 0; i < (meta.chunks || 1); i++) {
+        const c = await doc.ref.collection("chunks").doc(String(i)).get();
+        data += c.exists ? c.data().data : "";
+      }
+      const bin = atob(data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: meta.type });
+      const gate = $("#loginGate");
+      if (gate) gate.style.display = "none";
+      viewFile({ name: meta.name, type: meta.type, size: meta.size, addedAt: meta.createdAt, blob });
+    } catch (e) { /* 共有が読めなければ通常表示 */ }
+  })();
+
+  /* --- クイズ生成 --- */
+  async function makeQuiz() {
+    if (!settings.key) { addMsg("sys", "先に設定からGemini APIキーを入力してください。"); return; }
+    if (!files.length) { addMsg("sys", "プリントを追加してから使ってください。"); return; }
+    printaiLog("quiz");
+    const q = "アップロード済みプリントの内容から、復習クイズを5問作ってください。各問は問題文のあとに改行して「答え: …」と書き、最後にまとめて解説を付けてください。";
+    addMsg("user", "復習クイズを作って");
+    await ask(q);
+  }
+
+  /* --- メニュー追加 --- */
+  const nav = $("#drawerNav");
+  if (nav) {
+    const addItem = (label, fn) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.onclick = () => { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("show"); fn(); };
+      nav.append(b);
+    };
+    addItem("復習クイズを作る", makeQuiz);
+    addItem("期限の一覧", () => {
+      const list = files.filter(f => f.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline));
+      addMsg("ai", list.length
+        ? "期限のあるプリント:\n" + list.map(f => `・${f.deadline}　${f.name}`).join("\n")
+        : "期限が登録されたプリントはありません。プリントを追加すると自動で読み取ります。");
+    });
+    addItem("タグで絞り込む", () => {
+      const tags = [...new Set(files.flatMap(f => f.tags || []))];
+      if (!tags.length) { addMsg("sys", "タグはまだありません。ファイルの「タグ」ボタンから付けられます。"); return; }
+      const v = prompt("タグ一覧: " + tags.join(", ") + "\n絞り込むタグを入力（空で解除）", "");
+      if (v === null) return;
+      $("#search").value = v.trim();
+      renderFiles();
+      $("#library").classList.add("open");
+    });
+    addItem("学習記録", () => {
+      const log = getLog();
+      const today = new Date().toDateString();
+      const count = (type, since) => log.filter(x => x.type === type && x.at >= since).length;
+      const dayStart = new Date(today).getTime();
+      addMsg("ai",
+        `学習記録\n今日の質問: ${count("question", dayStart)}回\n累計の質問: ${count("question", 0)}回\nクイズ作成: ${count("quiz", 0)}回\n保存中のプリント: ${files.length}件`);
+    });
+    addItem("未分類プリントを分類する", async () => {
+      let n = 0;
+      for (const f of files) if (!f.subject) { await classify(f); n++; }
+      await loadFiles();
+      if (window.printaiCloudSync) printaiCloudSync(false);
+      addMsg("sys", n ? `${n}件を分類しました。` : "未分類のプリントはありません。");
+    });
+  }
+
+  /* --- メールログイン（パスワード／リンク） --- */
+  const gate = $("#loginGate");
+  if (gate) {
+    const box = gate.querySelector(".box");
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <div style="margin:18px 0 10px;color:var(--sub);font-size:12px">またはメールアドレスで</div>
+      <input id="mailAddr" type="email" placeholder="メールアドレス" autocomplete="email"
+        style="width:100%;padding:11px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:8px">
+      <input id="mailPass" type="password" placeholder="パスワード（新規登録も同じ）" autocomplete="current-password"
+        style="width:100%;padding:11px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:8px">
+      <button id="mailLoginBtn" style="width:100%;padding:12px;border-radius:8px;margin-bottom:8px">メールでログイン／新規登録</button>
+      <button id="mailLinkBtn" style="width:100%;padding:12px;border-radius:8px">パスワードなし（メールリンク）でログイン</button>`;
+    box.insertBefore(wrap, gate.querySelector("#loginErr"));
+    const err = gate.querySelector("#loginErr");
+    const addr = () => wrap.querySelector("#mailAddr").value.trim();
+    wrap.querySelector("#mailLoginBtn").onclick = async () => {
+      err.textContent = "";
+      const email = addr(), pass = wrap.querySelector("#mailPass").value;
+      if (!email || pass.length < 6) { err.textContent = "メールアドレスと6文字以上のパスワードを入れてください。"; return; }
+      try {
+        await firebase.auth().signInWithEmailAndPassword(email, pass);
+      } catch (e) {
+        if (e.code === "auth/user-not-found" || e.code === "auth/invalid-credential") {
+          try { await firebase.auth().createUserWithEmailAndPassword(email, pass); }
+          catch (e2) { err.textContent = "登録できませんでした: " + e2.message; }
+        } else err.textContent = "ログインできませんでした: " + e.message;
+      }
+    };
+    wrap.querySelector("#mailLinkBtn").onclick = async () => {
+      err.textContent = "";
+      const email = addr();
+      if (!email) { err.textContent = "メールアドレスを入れてください。"; return; }
+      try {
+        await firebase.auth().sendSignInLinkToEmail(email, {
+          url: location.origin + location.pathname, handleCodeInApp: true
+        });
+        localStorage.setItem("printai_mail_link", email);
+        err.style.color = "var(--sub)";
+        err.textContent = "ログインリンクをメールに送りました。タップして戻ってきてください。";
+      } catch (e) { err.textContent = "送信できませんでした: " + e.message; }
+    };
+    /* メールリンクから戻ってきたとき */
+    if (firebase.auth().isSignInWithEmailLink(location.href)) {
+      let email = localStorage.getItem("printai_mail_link");
+      if (!email) email = prompt("確認のためメールアドレスを入力してください");
+      if (email) {
+        firebase.auth().signInWithEmailLink(email, location.href)
+          .then(() => { localStorage.removeItem("printai_mail_link"); history.replaceState(null, "", location.pathname); })
+          .catch(e => { err.textContent = "リンクログインに失敗しました: " + e.message; });
+      }
+    }
+  }
 })();
 </script>
 </body>
